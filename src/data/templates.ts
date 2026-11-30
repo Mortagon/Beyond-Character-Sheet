@@ -176,7 +176,7 @@ function techie(): Character {
   c.cyberware.Arme = [
     { id: uid('cy'), name: 'Werkzeughand', kind: 'Cyberware', cost: 1, capacity: '—', effect: 'Integriertes Mechanikerset' },
   ];
-  c.cyberdeck = { name: 'Fuchi Streetdeck', VS: 2, FW: 3, SI: 2, HW: 2, CPU: 3, RAM: 4, notes: '' };
+  c.cyberdeck = { name: 'Fuchi Streetdeck', VS: 2, FW: 3, SI: 2, HW: 2, CPU: 3, RAM: 4, ramUsed: 0, quickhacks: [], notes: '' };
   c.traits = [trait('Technisches Improvisationstalent'), trait('Analytischer Geist'), trait('Neugierig')];
   c.knowledge = [
     newKnowledge({ name: 'Drohnenbau', category: 'Beruf', level: 2 }),

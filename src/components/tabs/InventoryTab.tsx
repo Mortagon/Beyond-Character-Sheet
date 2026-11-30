@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { Backpack, Coins, Package, Plus, Shield, Warehouse } from 'lucide-react';
+import { Backpack, Coins, FlaskConical, Package, Plus, Shield, Warehouse } from 'lucide-react';
 import { useSheet } from '../../context';
-import type { Item, ItemLocation } from '../../types';
-import { newItem, patchById } from '../../logic/character';
+import type { BlueprintEntry, Item, ItemLocation, MaterialEntry } from '../../types';
+import { MATERIAL_KINDS } from '../../data/rules';
+import { newBlueprint, newItem, newMaterial, patchById } from '../../logic/character';
 import { effectiveAttr, effectiveBel } from '../../logic/dice';
-import { Btn, ConfirmDelete, EmptyHint, Field, NumInput, Panel, Select, Stepper, TextInput, cx } from '../ui';
+import { Btn, ConfirmDelete, EmptyHint, Field, NumInput, Panel, Select, Stepper, TextArea, TextInput, cx } from '../ui';
 
 const LOCATIONS: { key: ItemLocation; name: string; hint: string; icon: ReactNode }[] = [
   { key: 'bereit', name: 'Bereit / Gürteltasche', hint: 'sofort griffbereit', icon: <Package className="size-4" /> },
@@ -86,7 +87,7 @@ export function ArmorPanel() {
       </div>
       {a.rwIst < a.rwSoll && <p className="text-[11px] text-red-400">Rüstung beschädigt: RW {a.rwIst} von {a.rwSoll}.</p>}
       <div className={cx('rounded-md border px-2.5 py-1.5 font-mono text-xs', bel > 0 ? 'border-red-500/50 text-red-300' : 'border-slate-700/60 text-slate-400')}>
-        eff. BEL = max(0, {a.bel} − ⌊STR {effectiveAttr(char, 'STR')} / 2⌋) = <b>{bel}</b> → PEW auf körperliche Aktionen (außer Fernkampf)
+        eff. BEL = max(0, BEL {a.bel} − ⌊STR {effectiveAttr(char, 'STR')}/2⌋) + ERP {char.vitals.erp} = <b>{bel}</b> → PEW auf körperliche Aktionen (außer Fernkampf)
       </div>
       <Field label="Modifikationen">
         <TextInput value={a.mods} onChange={(v) => update((c) => void (c.armor.mods = v))} />
@@ -187,5 +188,89 @@ export function CreditsInventoryPanel() {
         })}
       </Panel>
     </div>
+  );
+}
+
+function MaterialRow({ m }: { m: MaterialEntry }) {
+  const { update } = useSheet();
+  const set = (recipe: (x: MaterialEntry) => void) => update((c) => patchById(c.materials, m.id, recipe));
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-slate-700/60 bg-[#0f141d] p-1.5">
+      <TextInput value={m.name} ariaLabel="Rohstoff" onChange={(v) => set((x) => void (x.name = v))} className="min-w-28 flex-1" />
+      <Select value={m.kind} options={MATERIAL_KINDS} onChange={(v) => set((x) => void (x.kind = v))} className="h-9 min-h-9 py-0 text-xs" />
+      <label className="flex items-center gap-1 text-[10px] font-bold text-amber-400" title="Qualitätsstufe 1–9">
+        St.
+        <NumInput value={m.grade} min={1} max={9} title="Stufe" onChange={(v) => set((x) => void (x.grade = v))} className="h-9 min-h-9 w-10 text-xs" />
+      </label>
+      <Stepper size="sm" ariaLabel="Menge" value={m.qty} min={0} max={9999} onChange={(v) => set((x) => void (x.qty = v))} />
+      <ConfirmDelete label="×" onConfirm={() => update((c) => void (c.materials = c.materials.filter((x) => x.id !== m.id)))} />
+    </div>
+  );
+}
+
+function BlueprintRow({ b }: { b: BlueprintEntry }) {
+  const { update } = useSheet();
+  const set = (recipe: (x: BlueprintEntry) => void) => update((c) => patchById(c.blueprints, b.id, recipe));
+  return (
+    <div className="space-y-1.5 rounded-md border border-slate-700/60 bg-[#0f141d] p-1.5">
+      <div className="flex items-center gap-1.5">
+        <TextInput value={b.name} ariaLabel="Bauplan" onChange={(v) => set((x) => void (x.name = v))} className="min-w-0 flex-1 font-semibold" />
+        <label className="flex items-center gap-1 text-[10px] font-bold text-amber-400" title="Effektstufe (= kombinierte Ressourcenstufe)">
+          ES
+          <NumInput value={b.effectLevel} min={0} max={99} title="Effektstufe" onChange={(v) => set((x) => void (x.effectLevel = v))} className="h-9 min-h-9 w-11 text-xs" />
+        </label>
+        <ConfirmDelete label="×" onConfirm={() => update((c) => void (c.blueprints = c.blueprints.filter((x) => x.id !== b.id)))} />
+      </div>
+      <TextArea rows={1} value={b.modules} onChange={(v) => set((x) => void (x.modules = v))} placeholder="Module / Eigenschaften (je Modul eine Zeile)" className="text-xs" />
+      <p className="font-mono text-[10px] text-slate-500">
+        Entwicklung: {b.effectLevel * 1000} FP · {b.effectLevel} Tag{b.effectLevel === 1 ? '' : 'e'}
+      </p>
+    </div>
+  );
+}
+
+/** Menü 6 (Links): Rohstoffe & Baupläne (GRW S. 49–56) – einklappbar */
+export function CraftingPanel() {
+  const { char, update } = useSheet();
+  const count = char.materials.length + char.blueprints.length;
+  return (
+    <Panel
+      title={`Rohstoffe & Baupläne${count > 0 ? ` (${count})` : ''}`}
+      icon={<FlaskConical className="size-4" />}
+      collapsible
+      defaultOpen={count > 0}
+      bodyClassName="p-2.5 space-y-3"
+    >
+      <div>
+        <div className="mb-1 flex items-center gap-2 px-1">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-200">Rohstoffe</span>
+          <span className="text-[10px] text-slate-500">7 Arten · Stufe 1–9</span>
+          <Btn small tone="amber" className="ml-auto" title="Rohstoff hinzufügen" onClick={() => update((c) => void c.materials.push(newMaterial()))}>
+            <Plus className="size-3.5" />
+          </Btn>
+        </div>
+        <div className="space-y-1.5">
+          {char.materials.length === 0 && <EmptyHint>Keine Rohstoffe.</EmptyHint>}
+          {char.materials.map((m) => (
+            <MaterialRow key={m.id} m={m} />
+          ))}
+        </div>
+      </div>
+      <div>
+        <div className="mb-1 flex items-center gap-2 px-1">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-200">Baupläne</span>
+          <span className="text-[10px] text-slate-500">Kosten = Effektstufe × 1.000 FP</span>
+          <Btn small tone="amber" className="ml-auto" title="Bauplan hinzufügen" onClick={() => update((c) => void c.blueprints.push(newBlueprint()))}>
+            <Plus className="size-3.5" />
+          </Btn>
+        </div>
+        <div className="space-y-1.5">
+          {char.blueprints.length === 0 && <EmptyHint>Keine Baupläne.</EmptyHint>}
+          {char.blueprints.map((b) => (
+            <BlueprintRow key={b.id} b={b} />
+          ))}
+        </div>
+      </div>
+    </Panel>
   );
 }

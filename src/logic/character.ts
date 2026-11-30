@@ -2,11 +2,15 @@ import type {
   AttrKey,
   Attribute,
   Character,
+  BlueprintEntry,
   Companion,
   CyberSlot,
   DerivedMods,
+  FocusEntry,
   Item,
   KnowledgeSkill,
+  MaterialEntry,
+  QuickhackEntry,
   Skill,
   Technique,
   Trait,
@@ -14,7 +18,7 @@ import type {
   WoundZone,
 } from '../types';
 import { ATTR_KEYS, CHARACTER_QUESTIONS, DEFAULT_FACTIONS, DEFAULT_SKILLS, STATUSES } from '../data/rules';
-import type { TechniquePreset, TraitPreset, WeaponPreset } from '../data/presets';
+import type { QuickhackPreset, TechniquePreset, TraitPreset, WeaponPreset } from '../data/presets';
 
 let counter = 0;
 /** Deterministische, eindeutige IDs (bewusst ohne Zufallsgenerator) */
@@ -138,6 +142,12 @@ export function newCompanion(partial: Partial<Companion> = {}): Companion {
     energy: { cur: 0, max: 0 },
     fuel: { cur: 0, max: 0 },
     cortex: '',
+    speed: '',
+    agility: 0,
+    sensors: 0,
+    computer: 0,
+    cargoLines: 0,
+    spareParts: 0,
     modules: '',
     weapons: '',
     notes: '',
@@ -159,6 +169,24 @@ export function newItem(partial: Partial<Item> = {}): Item {
   };
 }
 
+export function newQuickhack(partial: Partial<QuickhackEntry> = {}): QuickhackEntry {
+  return { id: uid('qh'), name: 'Neuer Quickhack', kind: 'Kontrolle', cost: '1 / 1', effect: '', ...partial };
+}
+
+export const quickhackFromPreset = (p: QuickhackPreset): QuickhackEntry => newQuickhack({ ...p });
+
+export function newFocusEntry(partial: Partial<FocusEntry> = {}): FocusEntry {
+  return { id: uid('fo'), category: 'Fokus', name: 'Neuer Eintrag', notes: '', ...partial };
+}
+
+export function newMaterial(partial: Partial<MaterialEntry> = {}): MaterialEntry {
+  return { id: uid('ma'), name: 'Neuer Rohstoff', kind: 'Metallisch', grade: 1, qty: 1, ...partial };
+}
+
+export function newBlueprint(partial: Partial<BlueprintEntry> = {}): BlueprintEntry {
+  return { id: uid('bp'), name: 'Neuer Bauplan', effectLevel: 1, modules: '', ...partial };
+}
+
 const CYBER_SLOT_KEYS: CyberSlot[] = ['Kopf', 'Nerven', 'Torso', 'Arme', 'Beine', 'Ganzkörper'];
 const WOUND_KEYS: WoundZone[] = ['Kopf', 'Brust', 'Arm', 'Bein', 'Nerven', 'Intern'];
 
@@ -177,6 +205,10 @@ export function createBlankCharacter(name = 'Neuer Charakter'): Character {
     species: 'Mensch',
     archetype: '',
     concept: '',
+    origin: '',
+    house: '',
+    background: '',
+    heritageNote: '',
     psiEnabled: false,
     attributes,
     derived,
@@ -192,6 +224,9 @@ export function createBlankCharacter(name = 'Neuer Charakter'): Character {
       reactions: { cur: 1, max: 1 },
       pw: 1,
       gw: 1,
+      pwPoints: { cur: 1, max: 1 },
+      gwPoints: { cur: 1, max: 1 },
+      movement: 6,
       luckPool: { cur: 1, max: 1 },
       adr: 0,
       erp: 0,
@@ -205,7 +240,7 @@ export function createBlankCharacter(name = 'Neuer Charakter'): Character {
     techniques: [],
     companions: [],
     cyberware: Object.fromEntries(CYBER_SLOT_KEYS.map((k) => [k, []])) as unknown as Character['cyberware'],
-    cyberdeck: { name: '', VS: 0, FW: 0, SI: 0, HW: 0, CPU: 0, RAM: 0, notes: '' },
+    cyberdeck: { name: '', VS: 0, FW: 0, SI: 0, HW: 0, CPU: 0, RAM: 0, ramUsed: 0, quickhacks: [], notes: '' },
     resources: [],
     credits: 0,
     lifestyle: 'Einfach',
@@ -227,6 +262,11 @@ export function createBlankCharacter(name = 'Neuer Charakter'): Character {
     items: [],
     traits: [],
     wounds: Object.fromEntries(WOUND_KEYS.map((k) => [k, { count: 0, crippled: false }])) as unknown as Character['wounds'],
+    madnesses: '',
+    social: { conviction: { cur: 2, max: 2 }, endureUsed: 0 },
+    focusEntries: [],
+    materials: [],
+    blueprints: [],
     fame: 0,
     factions: DEFAULT_FACTIONS.map((f) => ({ id: uid('fa'), name: f.name, type: f.type, value: 0 })),
     notes: { campaign: '', contacts: '', goals: '', questions: CHARACTER_QUESTIONS.map(() => '') },
@@ -325,6 +365,11 @@ export function normalizeCharacter(raw: unknown): Character {
       'cy',
     );
   }
+  // Neue Listen (Systeme-Update) – fehlen bei älteren v1-Charakteren
+  c.focusEntries = normalizeList(raw.focusEntries, () => newFocusEntry(), 'fo');
+  c.materials = normalizeList(raw.materials, () => newMaterial(), 'ma');
+  c.blueprints = normalizeList(raw.blueprints, () => newBlueprint(), 'bp');
+  c.cyberdeck.quickhacks = normalizeList(isObj(raw.cyberdeck) ? raw.cyberdeck.quickhacks : undefined, () => newQuickhack(), 'qh');
   const q = c.notes.questions;
   c.notes.questions = CHARACTER_QUESTIONS.map((_, i) => (typeof q[i] === 'string' ? q[i] : ''));
   return c;
@@ -350,6 +395,10 @@ export function duplicateCharacter(c: Character): Character {
   copy.companions.forEach((t) => (t.id = uid('cp')));
   copy.items.forEach((t) => (t.id = uid('it')));
   copy.traits.forEach((t) => (t.id = uid('tr')));
+  copy.focusEntries.forEach((t) => (t.id = uid('fo')));
+  copy.materials.forEach((t) => (t.id = uid('ma')));
+  copy.blueprints.forEach((t) => (t.id = uid('bp')));
+  copy.cyberdeck.quickhacks.forEach((t) => (t.id = uid('qh')));
   copy.createdAt = Date.now();
   copy.updatedAt = Date.now();
   return copy;

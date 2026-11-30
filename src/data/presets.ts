@@ -1,4 +1,4 @@
-import type { Technique, Trait, Weapon } from '../types';
+import type { QuickhackEntry, Technique, Trait, Weapon } from '../types';
 
 export type WeaponPreset = Omit<Weapon, 'id' | 'skillId' | 'gow' | 'glkw' | 'pew' | 'ammoCurrent' | 'notes'> & {
   skillName: string;
@@ -516,4 +516,20 @@ export const TRAIT_PRESETS: TraitPreset[] = [
   { name: 'Fluch', kind: 'Nachteil', usesMax: 3, text: 'SL darf 3× pro Sitzung die GoW eines Wurfs halbieren.' },
   { name: 'Verlassen', kind: 'Nachteil', usesMax: 3, text: 'SL darf 3× pro Sitzung eine psionische Aktion automatisch gelingen lassen.' },
   { name: 'Hunger der Leere', kind: 'Nachteil', usesMax: 0, text: 'Lebenshaltungskosten verdoppelt – folgt er dem Hunger, halbiert.' },
+];
+
+/** GRW S. 63–65 – Die 10 Standard-Quickhacks (Kosten = Aktion / RAM) */
+export type QuickhackPreset = Omit<QuickhackEntry, 'id'>;
+
+export const QUICKHACK_PRESETS: QuickhackPreset[] = [
+  { name: 'Brute Force', kind: 'Angriff', cost: '1 / 1', effect: 'Volle CPU-Stufe direkt als Schaden (kein Pool) gegen Verteidigung.' },
+  { name: 'Bypass', kind: 'Angriff', cost: '2 / 3', effect: 'Umgeht Firewall, CPU als W6-Schadenspool gegen SI und HW.' },
+  { name: 'Systemabsturz', kind: 'Angriff', cost: '2 / 6', effect: 'Cyborg: Betäuben (STR CPU×2 vs PW); Konstrukt: gegen CPU ausgeschaltet.' },
+  { name: 'Overclock', kind: 'Verteidigung', cost: 'Aktiv / 1', effect: 'Reduziert CPU-Stufe und erhöht ein anderes Attribut um diesen Wert.' },
+  { name: 'Überhitzen', kind: 'Kontrolle', cost: 'Aktiv / 2', effect: 'Max-LP um Cyberwarekosten senken (0 = ohnmächtig); Roboter erhalten PW als PEW.' },
+  { name: 'Kurzschluss', kind: 'Kontrolle', cost: '1 / 3', effect: 'W6-Pool = CPU × Cyberware-Menge vs PW → Betäuben (Konstrukt: tödlich).' },
+  { name: 'Reboot', kind: 'Kontrolle', cost: '1 / 3', effect: 'Startet Ziel neu; Konstrukte sind 1W6 Runden betäubt.' },
+  { name: 'Cheating', kind: 'Kontrolle', cost: '2 / 3', effect: 'Eigene CPU für 1W6 Runden senken für direkten, verteidigungsignorierenden Schaden.' },
+  { name: 'Master / Slave', kind: 'Kontrolle', cost: 'Aktiv / 2', effect: 'Verbindet LOG-Erfolge an Zielen; Hacks treffen alle verbundenen Ziele.' },
+  { name: 'Bug / Ping', kind: 'Kontrolle', cost: '1 / 1', effect: 'Bug: Fehlfunktion 1W6 Runden (Cyberware/Waffe). Ping: enthüllt aktive Netzwerkgeräte.' },
 ];

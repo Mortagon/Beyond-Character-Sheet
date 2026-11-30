@@ -38,8 +38,41 @@ export function derivedGow(c: Character, key: AttrKey): number {
   return o ?? c.attributes[key].gow * 2;
 }
 
+/** Rüstungsbelastung nach STR-Abzug, zzgl. Erschöpfung (ERP) */
 export function effectiveBel(c: Character): number {
-  return Math.max(0, c.armor.bel - Math.floor(effectiveAttr(c, 'STR') / 2));
+  return Math.max(0, c.armor.bel - Math.floor(effectiveAttr(c, 'STR') / 2)) + Math.max(0, c.vitals.erp);
+}
+
+/** Zusätzliche Kosten pro Anstrengung: ERP + Wunden des Attributs + Interne Schäden (rein informativ) */
+export function effortExtraCost(c: Character, key: AttrKey): number {
+  let wounds = 0;
+  for (const w of WOUNDS) {
+    if (w.attrs.includes(key)) wounds += c.wounds[w.key]?.count ?? 0;
+  }
+  return Math.max(0, c.vitals.erp) + wounds + (c.wounds.Intern?.count ?? 0);
+}
+
+/** Im Spiel bereits ausgegebene Sitzungs-GlkW (GRW S. 8) */
+export function spentLuck(c: Character): number {
+  return Math.max(0, c.vitals.luckPool.max - c.vitals.luckPool.cur);
+}
+
+/** GLK-Wert für Vorteil (VOR): effektives GLK abzüglich ausgegebener Sitzungs-GlkW */
+export function effGlkForVor(c: Character): number {
+  return Math.max(0, effectiveAttr(c, 'GLK') - spentLuck(c));
+}
+
+/** Bewegung halbiert bei Frost / Verlangsamt (passiver Hinweis), sonst `null` */
+export function halvedMovement(c: Character): number | null {
+  return c.statuses.frost || c.statuses.verlangsamt ? c.vitals.movement / 2 : null;
+}
+
+/** Unmodifizierter Würfelpool ist auf 12 begrenzt (GRW S. 5) */
+export const POOL_LIMIT = 12;
+
+function capPool(raw: number, formula: string): { basePool: number; formula: string } {
+  if (raw > POOL_LIMIT) return { basePool: POOL_LIMIT, formula: `${formula} (Max ${POOL_LIMIT} aus ${raw})` };
+  return { basePool: raw, formula };
 }
 
 export function startedWapGrades(wap: number): number {
@@ -103,7 +136,7 @@ function attrAutoMods(c: Character, attr: AttrKey | null, physical: boolean, isK
   if (c.statuses.frost && (attr === 'GES' || isKor)) mods.push({ label: 'Frost', pew: 3 });
   if (physical) {
     const bel = effectiveBel(c);
-    if (bel > 0) mods.push({ label: 'Rüstungsbelastung', pew: bel });
+    if (bel > 0) mods.push({ label: c.vitals.erp > 0 ? `eff. BEL (inkl. ERP ${c.vitals.erp})` : 'Rüstungsbelastung', pew: bel });
   }
   return mods;
 }
@@ -140,8 +173,10 @@ export function resolveProbe(c: Character, ref: ProbeRef): ResolvedProbe | null 
     case 'derived': {
       const meta = ATTR_BY_KEY[ref.key];
       const d = c.derived[ref.key];
-      const eff = effectiveAttr(c, ref.key);
+      const isVor = ref.key === 'GLK';
+      const eff = isVor ? effGlkForVor(c) : effectiveAttr(c, ref.key);
       const hints: string[] = [];
+      if (isVor && spentLuck(c) > 0) hints.push(`Vorteil: GLK ${effectiveAttr(c, 'GLK')} − ${spentLuck(c)} ausgegebene Sitzungs-GlkW`);
       if (ref.key === 'WIL') {
         const g = startedWapGrades(c.vitals.wap);
         if (g > 0) hints.push(`Gegen Verrücktheiten: +${g} PEW (angefangene WAP-Grade)`);
@@ -149,7 +184,7 @@ export function resolveProbe(c: Character, ref: ProbeRef): ResolvedProbe | null 
       hints.push(...statusHints(c, ref.key, meta.physical));
       return {
         label: `${meta.derivedName} (${meta.derivedKey})`,
-        formula: `${ref.key} ${eff} × 2`,
+        formula: isVor && spentLuck(c) > 0 ? `GLK ${effectiveAttr(c, 'GLK')} − ${spentLuck(c)} GlkW = ${eff} × 2` : `${ref.key} ${eff} × 2`,
         attr: ref.key,
         basePool: eff * 2,
         base: { gow: derivedGow(c, ref.key), glkw: d.glkw, pew: d.pew },
@@ -163,11 +198,12 @@ export function resolveProbe(c: Character, ref: ProbeRef): ResolvedProbe | null 
       const a = c.attributes[s.attr];
       const eff = effectiveAttr(c, s.attr);
       const physical = (s.category === 'Kampf' || s.category === 'Körperlich') && !s.ranged;
+      const capped = capPool(eff + s.level, `${s.attr} ${eff} + ${s.name} ${s.level}`);
       return {
         label: s.name + (s.spec ? ` [${s.spec}]` : ''),
-        formula: `${s.attr} ${eff} + ${s.name} ${s.level}`,
+        formula: capped.formula,
         attr: s.attr,
-        basePool: eff + s.level,
+        basePool: capped.basePool,
         base: add({ gow: a.gow, glkw: a.glkw, pew: a.pew }, s),
         auto: attrAutoMods(c, s.attr, physical, false),
         hints: statusHints(c, s.attr, physical),
@@ -179,11 +215,12 @@ export function resolveProbe(c: Character, ref: ProbeRef): ResolvedProbe | null 
       const eff = k.linkInt ? effectiveAttr(c, 'INT') : 0;
       const a = c.attributes.INT;
       const base = k.linkInt ? add({ gow: a.gow, glkw: a.glkw, pew: a.pew }, k) : { gow: k.gow, glkw: k.glkw, pew: k.pew };
+      const capped = k.linkInt ? capPool(eff + k.level, `INT ${eff} + ${k.name} ${k.level}`) : { basePool: k.level, formula: `Freier Pool ${k.level}` };
       return {
         label: `${k.name} (${k.category})`,
-        formula: k.linkInt ? `INT ${eff} + ${k.name} ${k.level}` : `Freier Pool ${k.level}`,
+        formula: capped.formula,
         attr: k.linkInt ? 'INT' : null,
-        basePool: eff + k.level,
+        basePool: capped.basePool,
         base,
         auto: attrAutoMods(c, k.linkInt ? 'INT' : null, false, false),
         hints: statusHints(c, k.linkInt ? 'INT' : null, false),
@@ -208,11 +245,12 @@ export function resolveProbe(c: Character, ref: ProbeRef): ResolvedProbe | null 
       if (!w.melee && w.rk > 0) hints.push(`RK ${w.rk}: PEW auf jeden Angriff nach dem ersten`);
       if (!w.melee && w.ammoMax > 0) hints.push(`Munition ${w.ammoCurrent}/${w.ammoMax}${w.ammoCurrent <= 0 ? ' – NACHLADEN!' : ''}`);
       hints.push(...statusHints(c, attr, physical));
+      const capped = capPool(eff + lvl, s ? `${attr} ${eff} + ${s.name} ${lvl}` : `${attr} ${eff} (keine Fertigkeit)`);
       return {
         label: w.name,
-        formula: s ? `${attr} ${eff} + ${s.name} ${lvl}` : `${attr} ${eff} (keine Fertigkeit)`,
+        formula: capped.formula,
         attr,
-        basePool: eff + lvl,
+        basePool: capped.basePool,
         base,
         auto,
         hints,

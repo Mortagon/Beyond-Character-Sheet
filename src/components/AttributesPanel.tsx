@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Gauge, Pencil, PencilOff } from 'lucide-react';
 import { isSameProbe, useSheet } from '../context';
 import { ATTRS } from '../data/rules';
-import { derivedGow, effectiveAttr, quickPool, woundPewFor } from '../logic/dice';
+import { derivedGow, effectiveAttr, effortExtraCost, halvedMovement, quickPool, woundPewFor } from '../logic/dice';
 import { Btn, DiceBadges, ModInputs, Panel, Stepper, cx } from './ui';
 
 export function AttributesPanel() {
@@ -39,6 +39,7 @@ export function AttributesPanel() {
           const derActive = isSameProbe(probe, { type: 'derived', key: meta.key });
           const wound = woundPewFor(char, meta.key);
           const hasMods = a.gow > 0 || a.glkw !== 0 || a.pew !== 0;
+          const extraCost = effortExtraCost(char, meta.key);
 
           return (
             <div key={meta.key} className="flex flex-col rounded-md border border-slate-700/70 bg-[#0f141d]">
@@ -76,7 +77,14 @@ export function AttributesPanel() {
                   onChange={(n) =>
                     update((c) => {
                       const attr = c.attributes[meta.key];
+                      const oldVal = attr.value;
                       attr.value = n;
+                      // Glückspool folgt GLK, solange er nicht manuell abweichend gesetzt wurde
+                      const lp = c.vitals.luckPool;
+                      if (meta.key === 'GLK' && lp.max === oldVal) {
+                        lp.max = n;
+                        lp.cur = Math.min(n, Math.max(0, lp.cur + (n - oldVal)));
+                      }
                       // Anstrengung kann nie höher sein als der Basiswert
                       attr.spentEffort = Math.min(attr.spentEffort, n);
                     })
@@ -100,7 +108,17 @@ export function AttributesPanel() {
                   <DiceBadges pool={derPool} size="xs" />
                 </button>
                 <div className="flex shrink-0 items-center gap-1.5" title="Anstrengung (reduziert das Attribut bis zur Langen Rast)">
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Anstr.</span>
+                  <span className="flex flex-col items-end leading-tight">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Anstr.</span>
+                    {extraCost > 0 && (
+                      <span
+                        className="font-mono text-[9px] font-semibold text-red-400"
+                        title="Zusatzkosten je Anstrengung: ERP + Wunden dieses Attributs + Interne Schäden"
+                      >
+                        Kosten +{extraCost}
+                      </span>
+                    )}
+                  </span>
                   <Stepper
                     size="sm"
                     value={a.spentEffort}
@@ -149,7 +167,9 @@ export function AttributesPanel() {
         <span>Tippe auf ein Attribut oder Abgeleitetes Attribut, um den Würfelpool ins HUD zu laden.</span>
         <span>
           Tragkraft: <b className="font-mono text-slate-300">{effStr * 10} kg</b> · Dauerlauf:{' '}
-          <b className="font-mono text-slate-300">{effKon * 10} min</b>
+          <b className="font-mono text-slate-300">{effKon * 10} min</b> · Bewegung:{' '}
+          <b className="font-mono text-slate-300">{char.vitals.movement} m</b>
+          {halvedMovement(char) !== null && <span className="font-mono text-cyan-400"> (eff. {halvedMovement(char)} m)</span>}
         </span>
       </div>
     </Panel>

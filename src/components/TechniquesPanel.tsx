@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Pencil, PencilOff, Plus, Zap } from 'lucide-react';
+import { ChevronDown, ChevronRight, Compass, Pencil, PencilOff, Plus, Zap } from 'lucide-react';
 import { useSheet } from '../context';
-import type { Technique } from '../types';
+import type { FocusEntry, Technique } from '../types';
+import { FOCUS_CATEGORIES } from '../data/rules';
 import { TECHNIQUE_PRESETS } from '../data/presets';
-import { newTechnique, patchById, techniqueFromPreset } from '../logic/character';
-import { Btn, ConfirmDelete, EmptyHint, Field, NumInput, Panel, Pips, TextArea, TextInput, cx } from './ui';
+import { newFocusEntry, newTechnique, patchById, techniqueFromPreset } from '../logic/character';
+import { Btn, ConfirmDelete, EmptyHint, Field, NumInput, Panel, Pips, Select, TextArea, TextInput, cx } from './ui';
 
 function TechniqueCard({ t }: { t: Technique }) {
   const { update } = useSheet();
@@ -123,5 +124,45 @@ export function TechniquesPanel() {
         ))}
       </div>
     </Panel>
+  );
+}
+
+/** Menü 4 (Links): Pfad-Fokus, Stände, Glyphen, Worte, Artefakte & Mutationen – einklappbar */
+export function ArchetypeFocusPanel() {
+  const { char, update } = useSheet();
+  const entries = char.focusEntries;
+  return (
+    <Panel
+      title={`Pfad-Fokus · Stände · Glyphen · Mutationen${entries.length > 0 ? ` (${entries.length})` : ''}`}
+      icon={<Compass className="size-4" />}
+      collapsible
+      defaultOpen={entries.length > 0}
+      actions={
+        <Btn small tone="amber" onClick={() => update((c) => void c.focusEntries.push(newFocusEntry()))}>
+          <Plus className="size-3.5" /> Eintrag
+        </Btn>
+      }
+      bodyClassName="p-2.5 space-y-1.5"
+    >
+      {entries.length === 0 && <EmptyHint>Stände, Glyphen, Worte der Macht, Artefakte, Mutationen oder Pfad-Fokus deines Archetyps.</EmptyHint>}
+      {entries.map((e) => (
+        <FocusRow key={e.id} e={e} />
+      ))}
+    </Panel>
+  );
+}
+
+function FocusRow({ e }: { e: FocusEntry }) {
+  const { update } = useSheet();
+  const set = (recipe: (x: FocusEntry) => void) => update((c) => patchById(c.focusEntries, e.id, recipe));
+  return (
+    <div className="space-y-1.5 rounded-md border border-slate-700/60 bg-[#0f141d] p-2">
+      <div className="grid grid-cols-[7rem_1fr_auto] gap-1.5">
+        <Select value={e.category} options={FOCUS_CATEGORIES} onChange={(v) => set((x) => void (x.category = v))} className="min-h-9" />
+        <TextInput value={e.name} ariaLabel="Name" onChange={(v) => set((x) => void (x.name = v))} className="font-semibold" />
+        <ConfirmDelete label="×" onConfirm={() => update((c) => void (c.focusEntries = c.focusEntries.filter((x) => x.id !== e.id)))} />
+      </div>
+      <TextInput value={e.notes} ariaLabel="Notizen" placeholder="Wirkung, Stufe, Kosten …" onChange={(v) => set((x) => void (x.notes = v))} className="min-h-8 text-xs" />
+    </div>
   );
 }

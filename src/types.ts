@@ -107,6 +107,13 @@ export interface Companion {
   energy: Tracker;
   fuel: Tracker;
   cortex: string;
+  /** Fahrzeug-/Drohnen-/Schiffswerte (GRW S. 40–48), rein informativ */
+  speed: string;
+  agility: number;
+  sensors: number;
+  computer: number;
+  cargoLines: number;
+  spareParts: number;
   modules: string;
   weapons: string;
   notes: string;
@@ -123,6 +130,15 @@ export interface CyberEntry {
   effect: string;
 }
 
+export interface QuickhackEntry {
+  id: string;
+  name: string;
+  kind: string;
+  /** Aktion / RAM, z. B. "2 / 3" */
+  cost: string;
+  effect: string;
+}
+
 export interface Cyberdeck {
   name: string;
   VS: number;
@@ -131,7 +147,44 @@ export interface Cyberdeck {
   HW: number;
   CPU: number;
   RAM: number;
+  /** Aktuell durch aktive Quickhacks belegter RAM (GRW S. 63–65) */
+  ramUsed: number;
+  quickhacks: QuickhackEntry[];
   notes: string;
+}
+
+export type FocusCategory = 'Stand' | 'Glyphe' | 'Wort' | 'Artefakt' | 'Mutation' | 'Fokus';
+
+export interface FocusEntry {
+  id: string;
+  category: FocusCategory;
+  name: string;
+  notes: string;
+}
+
+export type MaterialKind = 'Tierisch' | 'Pflanzlich' | 'Mineralisch' | 'Metallisch' | 'Chemisch' | 'Technisch' | 'Fremdartig';
+
+export interface MaterialEntry {
+  id: string;
+  name: string;
+  kind: MaterialKind;
+  /** Qualitätsstufe 1–9 (GRW S. 49–56) */
+  grade: number;
+  qty: number;
+}
+
+export interface BlueprintEntry {
+  id: string;
+  name: string;
+  effectLevel: number;
+  modules: string;
+}
+
+export interface SocialCombat {
+  /** Überzeugung (GRW S. 100–101), Referenz GW × 2 */
+  conviction: Tracker;
+  /** Bereits genutztes Durchhalten (max = GW) */
+  endureUsed: number;
 }
 
 export interface Resource {
@@ -204,6 +257,11 @@ export interface Vitals {
   reactions: Tracker;
   pw: number;
   gw: number;
+  /** Widerstandspunkte für PW / GW */
+  pwPoints: Tracker;
+  gwPoints: Tracker;
+  /** Bewegung in Metern pro Bewegungsaktion */
+  movement: number;
   luckPool: Tracker;
   adr: number;
   erp: number;
@@ -219,6 +277,11 @@ export interface Character {
   species: string;
   archetype: string;
   concept: string;
+  /** Charaktererschaffungs-Stammdaten (GRW S. 69–87) */
+  origin: string;
+  house: string;
+  background: string;
+  heritageNote: string;
   psiEnabled: boolean;
   attributes: Record<AttrKey, Attribute>;
   derived: Record<AttrKey, DerivedMods>;
@@ -239,6 +302,12 @@ export interface Character {
   items: Item[];
   traits: Trait[];
   wounds: Record<WoundZone, WoundState>;
+  /** Aktive Verrücktheiten / Traumata (GRW S. 17) */
+  madnesses: string;
+  social: SocialCombat;
+  focusEntries: FocusEntry[];
+  materials: MaterialEntry[];
+  blueprints: BlueprintEntry[];
   fame: number;
   factions: Faction[];
   notes: {

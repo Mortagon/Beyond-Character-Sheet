@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { AlertTriangle, Bot, ChevronDown, ChevronRight, Cpu, Gem, Plus, Terminal } from 'lucide-react';
 import { useSheet } from '../../context';
-import type { Companion, CompanionType, CyberEntry, CyberSlot, Resource, Tracker } from '../../types';
+import type { Companion, CompanionType, CyberEntry, CyberSlot, QuickhackEntry, Resource, Tracker } from '../../types';
 import { CYBER_SLOTS, RESOURCE_PRESETS } from '../../data/rules';
-import { newCompanion, patchById, uid } from '../../logic/character';
+import { QUICKHACK_PRESETS } from '../../data/presets';
+import { newCompanion, newQuickhack, patchById, quickhackFromPreset, uid } from '../../logic/character';
 import { cyberwareCost, effectiveMaxLp } from '../../logic/dice';
 import { Btn, ConfirmDelete, EmptyHint, Field, NumInput, Panel, Select, Stepper, TextArea, TextInput, cx, type Tone } from '../ui';
 
@@ -83,6 +84,27 @@ function CompanionCard({ cp }: { cp: Companion }) {
           <CompTracker label="Schilde" t={cp.shields} tone="cyan" bar="bg-cyan-500" onChange={(t) => set((x) => void (x.shields = t))} />
           <CompTracker label="Reaktor / Energie" t={cp.energy} tone="amber" bar="bg-amber-500" onChange={(t) => set((x) => void (x.energy = t))} />
           <CompTracker label="Treibstoff / Ausdauer" t={cp.fuel} tone="amber" bar="bg-orange-500" onChange={(t) => set((x) => void (x.fuel = t))} />
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+            <Field label="Geschw.">
+              <TextInput value={cp.speed} ariaLabel="Geschwindigkeit" placeholder="—" onChange={(v) => set((x) => void (x.speed = v))} />
+            </Field>
+            {(
+              [
+                ['Wendigk.', 'agility', 'Wendigkeit'],
+                ['Sensoren', 'sensors', 'Sensoren'],
+                ['Computer', 'computer', 'Computer'],
+                ['Fracht', 'cargoLines', 'Frachtzeilen'],
+              ] as const
+            ).map(([label, key, title]) => (
+              <Field key={key} label={label}>
+                <NumInput value={cp[key]} min={0} title={title} onChange={(v) => set((x) => void (x[key] = v))} className="w-full" />
+              </Field>
+            ))}
+          </div>
+          <div className="flex items-center justify-between gap-2 rounded border border-slate-800 px-2 py-1">
+            <span className="label">Ersatzteile</span>
+            <Stepper size="sm" tone="amber" ariaLabel="Ersatzteile" value={cp.spareParts} min={0} max={999} onChange={(v) => set((x) => void (x.spareParts = v))} />
+          </div>
           <Field label="Kortex / Systemwerte">
             <TextInput value={cp.cortex} onChange={(v) => set((x) => void (x.cortex = v))} placeholder="Pilot 2 · Sensoren 3 …" />
           </Field>
@@ -207,7 +229,7 @@ export function CyberwareDeckPanel() {
         ))}
       </Panel>
 
-      <Panel title="Cyberdeck" icon={<Terminal className="size-4" />} collapsible defaultOpen={!!deck.name} bodyClassName="p-2.5 space-y-2">
+      <Panel title="Cyberdeck & Quickhacks" icon={<Terminal className="size-4" />} collapsible defaultOpen={!!deck.name || deck.quickhacks.length > 0} bodyClassName="p-2.5 space-y-2">
         <Field label="Modell">
           <TextInput value={deck.name} onChange={(v) => update((c) => void (c.cyberdeck.name = v))} placeholder="Cyberdeck-Modell" />
         </Field>
@@ -218,8 +240,102 @@ export function CyberwareDeckPanel() {
             </Field>
           ))}
         </div>
+        <div
+          className={cx(
+            'flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5',
+            deck.ramUsed > deck.RAM ? 'border-red-500/60 bg-red-950/30' : 'border-cyan-500/40 bg-[#0f141d]',
+          )}
+        >
+          <span className="label">
+            RAM belegt:{' '}
+            <b className={cx('font-mono text-sm', deck.ramUsed > deck.RAM ? 'text-red-400' : 'text-cyan-300')}>
+              {deck.ramUsed} / {deck.RAM}
+            </b>
+          </span>
+          <Stepper
+            size="sm"
+            tone="cyan"
+            ariaLabel="RAM belegt"
+            value={deck.ramUsed}
+            min={0}
+            max={Math.max(deck.RAM, deck.ramUsed)}
+            onChange={(v) => update((c) => void (c.cyberdeck.ramUsed = v))}
+          />
+        </div>
+        <QuickhackList />
         <TextArea rows={2} value={deck.notes} onChange={(v) => update((c) => void (c.cyberdeck.notes = v))} placeholder="Programme, Notizen…" />
       </Panel>
+    </div>
+  );
+}
+
+function QuickhackRow({ q }: { q: QuickhackEntry }) {
+  const { update } = useSheet();
+  const [open, setOpen] = useState(false);
+  const set = (recipe: (x: QuickhackEntry) => void) => update((c) => patchById(c.cyberdeck.quickhacks, q.id, recipe));
+  return (
+    <div className="rounded border border-slate-800 bg-slate-950/40">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-9 w-full items-center gap-2 px-2 text-left">
+        {open ? <ChevronDown className="size-3.5 text-slate-500" /> : <ChevronRight className="size-3.5 text-slate-500" />}
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-100">{q.name}</span>
+        <span className="text-[10px] uppercase text-cyan-400">{q.kind}</span>
+        <span className="font-mono text-[11px] text-slate-400" title="Aktion / RAM">
+          {q.cost}
+        </span>
+      </button>
+      {!open && q.effect && <p className="px-2 pb-1.5 text-[11px] leading-snug text-slate-400">{q.effect}</p>}
+      {open && (
+        <div className="space-y-1.5 border-t border-slate-800 p-2">
+          <div className="grid grid-cols-[1fr_7rem_5.5rem] gap-1.5">
+            <TextInput value={q.name} ariaLabel="Quickhack-Name" onChange={(v) => set((x) => void (x.name = v))} />
+            <TextInput value={q.kind} ariaLabel="Typ" onChange={(v) => set((x) => void (x.kind = v))} />
+            <TextInput value={q.cost} ariaLabel="Aktion / RAM" onChange={(v) => set((x) => void (x.cost = v))} />
+          </div>
+          <TextArea rows={2} value={q.effect} onChange={(v) => set((x) => void (x.effect = v))} placeholder="Effekt" />
+          <div className="flex justify-end">
+            <ConfirmDelete onConfirm={() => update((c) => void (c.cyberdeck.quickhacks = c.cyberdeck.quickhacks.filter((x) => x.id !== q.id)))} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function QuickhackList() {
+  const { char, update } = useSheet();
+  const [preset, setPreset] = useState('');
+  const list = char.cyberdeck.quickhacks;
+  return (
+    <div className="space-y-1.5">
+      <div className="flex gap-1.5">
+        <select value={preset} onChange={(e) => setPreset(e.target.value)} aria-label="GRW-Quickhack wählen" className="field min-w-0 flex-1 text-sm">
+          <option value="">GRW-Quickhack wählen (S. 63–65)…</option>
+          {QUICKHACK_PRESETS.map((p) => (
+            <option key={p.name} value={p.name}>
+              {p.name} · {p.kind} · {p.cost}
+            </option>
+          ))}
+        </select>
+        <Btn
+          tone="cyan"
+          disabled={!preset}
+          title="Quickhack hinzufügen"
+          onClick={() => {
+            const p = QUICKHACK_PRESETS.find((x) => x.name === preset);
+            if (p) update((c) => void c.cyberdeck.quickhacks.push(quickhackFromPreset(p)));
+            setPreset('');
+          }}
+        >
+          <Plus className="size-4" />
+        </Btn>
+        <Btn title="Eigener Quickhack" onClick={() => update((c) => void c.cyberdeck.quickhacks.push(newQuickhack()))}>
+          Eigener
+        </Btn>
+      </div>
+      {list.length === 0 && <p className="px-1 text-[11px] text-slate-500">Keine Quickhacks installiert. Kosten: Aktion / RAM.</p>}
+      {list.map((q) => (
+        <QuickhackRow key={q.id} q={q} />
+      ))}
     </div>
   );
 }

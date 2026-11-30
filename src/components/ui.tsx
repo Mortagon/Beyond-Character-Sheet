@@ -28,6 +28,10 @@ export function Panel({
   bodyClassName?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  // Wird ein leerer Bereich befüllt (defaultOpen false → true), automatisch aufklappen
+  useEffect(() => {
+    if (defaultOpen) setOpen(true);
+  }, [defaultOpen]);
   const heading = (
     <>
       {icon && <span className="text-amber-400">{icon}</span>}
@@ -229,16 +233,23 @@ export function TextInput({
   onChange,
   placeholder,
   className,
+  list,
+  ariaLabel,
 }: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
   className?: string;
+  /** ID einer <datalist> für Vorschläge */
+  list?: string;
+  ariaLabel?: string;
 }) {
   return (
     <input
       type="text"
       value={value}
+      list={list}
+      aria-label={ariaLabel}
       placeholder={placeholder}
       onClick={(e) => e.stopPropagation()}
       onChange={(e) => onChange(e.target.value)}
@@ -412,7 +423,7 @@ const pipOn: Record<Tone, string> = {
   cyan: 'bg-cyan-400 border-cyan-300 shadow-[0_0_6px_rgba(6,182,212,0.5)]',
   red: 'bg-red-500 border-red-400 shadow-[0_0_6px_rgba(239,68,68,0.5)]',
   green: 'bg-emerald-400 border-emerald-300',
-  slate: 'bg-slate-200 border-white',
+  slate: 'pip-on-slate bg-slate-200 border-white',
 };
 
 export function Pips({
@@ -444,7 +455,7 @@ export function Pips({
           className={cx(
             dim,
             'touch-manipulation rounded-sm border transition-all',
-            i < filled ? pipOn[tone] : 'border-slate-600 bg-slate-900/80',
+            i < filled ? pipOn[tone] : 'pip-empty border-slate-600 bg-slate-900/80',
           )}
         />
       ))}
@@ -486,7 +497,7 @@ export function DiceBadges({ pool, size = 'sm', hideZero = true }: { pool: DiceP
           )}
         >
           <span>{pool[k]}</span>
-          <span className={cx('font-sans font-bold uppercase opacity-75', size === 'lg' ? 'text-[10px]' : 'text-[9px]')}>
+          <span className={cx('die-suffix font-sans font-bold uppercase opacity-75', size === 'lg' ? 'text-[10px]' : 'text-[9px]')}>
             {size === 'lg' ? DIE_STYLES[k].label : DIE_STYLES[k].short}
           </span>
         </span>

@@ -1,4 +1,4 @@
-import type { AttrKey, CyberSlot, KnowledgeCategory, SkillCategory, WoundZone } from '../types';
+import type { AttrKey, CyberSlot, FocusCategory, KnowledgeCategory, MaterialKind, SkillCategory, WoundZone } from '../types';
 
 export interface AttrMeta {
   key: AttrKey;
@@ -133,6 +133,7 @@ export const STATUSES: StatusDef[] = [
   { key: 'schock', name: 'Schock', rule: 'PEW auf körperliche Aktionen', tone: 'amber' },
   { key: 'furcht', name: 'Furcht', rule: '+6 PEW gegen Quelle, 2× WAP', tone: 'red' },
   { key: 'verkrueppelt', name: 'Verkrüppelt', rule: 'Unheilbare Wunde', tone: 'red' },
+  { key: 'geblendet', name: 'Geblendet', rule: 'Sichtproben & Fernkampf erschwert', tone: 'amber' },
 ];
 
 export interface WoundDef {
@@ -240,3 +241,12 @@ export const MULTI_ACTIONS = [
   { label: '+2 Aktionen', pew: 4 },
   { label: '+3 Aktionen', pew: 8 },
 ];
+
+/** GRW S. 69–87 – Vorschläge für Herkunftswelten & Häuser (freie Eingabe bleibt möglich) */
+export const ORIGIN_SUGGESTIONS = ['Tartarus', 'Minerva', 'Pandarve', 'Freihafen 7', 'Das Riff', 'Leviathan', 'Taurus'];
+export const HOUSE_SUGGESTIONS = ['Haus des Winters', 'Haus der drei Sonnen', 'Hauslos', 'Haus der Wölfe', 'Haus des Regens', 'Haus der Stürme'];
+
+export const FOCUS_CATEGORIES: FocusCategory[] = ['Stand', 'Glyphe', 'Wort', 'Artefakt', 'Mutation', 'Fokus'];
+
+/** GRW S. 49–56 – Materialarten (Qualitätsstufe 1–9) */
+export const MATERIAL_KINDS: MaterialKind[] = ['Tierisch', 'Pflanzlich', 'Mineralisch', 'Metallisch', 'Chemisch', 'Technisch', 'Fremdartig'];

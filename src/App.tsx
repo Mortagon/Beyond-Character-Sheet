@@ -10,14 +10,14 @@ import { diffCloud, isEmptyDiff, snapshotOf, type CloudSnapshot } from './logic/
 import { TEMPLATES } from './data/templates';
 import { Header } from './components/Header';
 import { DiceHud } from './components/DiceHud';
-import { CombatVitalsPanel, DeathWoundsPanel, WapPanel } from './components/VitalsPanel';
+import { CombatVitalsPanel, DeathWoundsPanel, SocialCombatPanel, WapPanel } from './components/VitalsPanel';
 import { AttributesPanel } from './components/AttributesPanel';
 import { WeaponsPanel } from './components/WeaponsPanel';
 import { SkillsPanel } from './components/SkillsPanel';
 import { KnowledgePanel } from './components/KnowledgePanel';
-import { TechniquesPanel } from './components/TechniquesPanel';
+import { ArchetypeFocusPanel, TechniquesPanel } from './components/TechniquesPanel';
 import { CompanionsPanel, CyberwareDeckPanel, SpecialResourcesPanel } from './components/tabs/CompanionsTab';
-import { ArmorPanel, CreditsInventoryPanel } from './components/tabs/InventoryTab';
+import { ArmorPanel, CraftingPanel, CreditsInventoryPanel } from './components/tabs/InventoryTab';
 import { CampaignNotesPanel, FactionsPanel, TraitsPanel } from './components/tabs/NotesTab';
 import { BeyondEmblem } from './components/BeyondLogo';
 import { ThemeTransition, type ThemeMode } from './components/ThemeTransition';
@@ -168,11 +168,13 @@ function MenuContent({ menu }: { menu: MainMenu }) {
             <>
               <TechniquesPanel />
               <SpecialResourcesPanel />
+              <ArchetypeFocusPanel />
             </>
           }
           right={
             <>
               <TraitsPanel />
+              <SocialCombatPanel />
               <WapPanel />
             </>
           }
@@ -184,7 +186,12 @@ function MenuContent({ menu }: { menu: MainMenu }) {
       return (
         <TwoColumns
           split={6}
-          left={<CreditsInventoryPanel />}
+          left={
+            <>
+              <CreditsInventoryPanel />
+              <CraftingPanel />
+            </>
+          }
           right={
             <>
               <FactionsPanel />

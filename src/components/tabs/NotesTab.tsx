@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Award, HelpCircle, NotebookPen, Plus, Star } from 'lucide-react';
+import { Award, Fingerprint, HelpCircle, NotebookPen, Plus, Star } from 'lucide-react';
 import { useSheet } from '../../context';
 import type { Faction, Trait } from '../../types';
 import { TRAIT_PRESETS } from '../../data/presets';
-import { CHARACTER_QUESTIONS } from '../../data/rules';
+import { CHARACTER_QUESTIONS, HOUSE_SUGGESTIONS, ORIGIN_SUGGESTIONS } from '../../data/rules';
 import { newTrait, patchById, traitFromPreset, uid } from '../../logic/character';
 import { Btn, ConfirmDelete, EmptyHint, Field, NumInput, Panel, Pips, Select, Stepper, TextArea, TextInput, cx } from '../ui';
 
@@ -163,8 +163,42 @@ export function FactionsPanel() {
 
 export function CampaignNotesPanel() {
   const { char, update } = useSheet();
+  const hasStammdaten = !!(char.origin || char.house || char.background || char.heritageNote);
   return (
     <div className="space-y-3">
+      <Panel
+        title="Stammdaten (Herkunft & Haus)"
+        icon={<Fingerprint className="size-4" />}
+        collapsible
+        defaultOpen={hasStammdaten}
+        bodyClassName="p-2.5 space-y-2"
+      >
+        <datalist id="beyond-origins">
+          {ORIGIN_SUGGESTIONS.map((o) => (
+            <option key={o} value={o} />
+          ))}
+        </datalist>
+        <datalist id="beyond-houses">
+          {HOUSE_SUGGESTIONS.map((h) => (
+            <option key={h} value={h} />
+          ))}
+        </datalist>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Field label="Herkunftswelt">
+            <TextInput value={char.origin} list="beyond-origins" placeholder="z. B. Tartarus" onChange={(v) => update((c) => void (c.origin = v))} />
+          </Field>
+          <Field label="Haus">
+            <TextInput value={char.house} list="beyond-houses" placeholder="z. B. Hauslos" onChange={(v) => update((c) => void (c.house = v))} />
+          </Field>
+          <Field label="Hintergrund" className="sm:col-span-2">
+            <TextInput value={char.background} placeholder="z. B. Werftarbeiter, Gossenkind" onChange={(v) => update((c) => void (c.background = v))} />
+          </Field>
+        </div>
+        <Field label="Herkunfts-/Abstammungsnotiz (GRW S. 69–87)">
+          <TextArea rows={2} value={char.heritageNote} onChange={(v) => update((c) => void (c.heritageNote = v))} />
+        </Field>
+      </Panel>
+
       <Panel title="Kampagne, Kontakte & Ziele" icon={<NotebookPen className="size-4" />} bodyClassName="p-2.5 space-y-2">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Field label="Konzept">

@@ -1,8 +1,52 @@
-import { Activity, AlertTriangle, Bandage, BedDouble, Brain, HeartPulse, RefreshCcw, Shield, Sparkles } from 'lucide-react';
+import { Activity, AlertTriangle, Bandage, BedDouble, Brain, Flag, HeartPulse, MessagesSquare, RefreshCcw, Shield, Sparkles } from 'lucide-react';
 import { useSheet } from '../context';
 import { STATUSES, WAP_GRADES, WOUNDS } from '../data/rules';
-import { activeStatusCount, chestWoundLpMalus, effectiveBel, effectiveMaxLp, startedWapGrades } from '../logic/dice';
-import { Btn, NumInput, Panel, StatTile, Stepper, cx } from './ui';
+import { activeStatusCount, chestWoundLpMalus, effectiveBel, effectiveMaxLp, halvedMovement, startedWapGrades } from '../logic/dice';
+import type { Tracker } from '../types';
+import { Btn, NumInput, Panel, StatTile, Stepper, TextArea, cx } from './ui';
+
+const fmtMod = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+
+/** Passive Widerstands-Kachel (PW / GW): Wert + Widerstandspunkte – bewusst ohne Würfel-/Probe-Handler */
+function ResistTile({
+  label,
+  short,
+  value,
+  points,
+  note,
+  onValue,
+  onPoints,
+}: {
+  label: string;
+  short: string;
+  value: number;
+  points: Tracker;
+  note?: string;
+  onValue: (n: number) => void;
+  onPoints: (t: Tracker) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md border border-slate-700/70 bg-[#0f141d] p-2">
+      <div className="flex items-baseline justify-between gap-1">
+        <span className="label">{label}</span>
+        <span className="font-mono text-[10px] text-slate-500">Aktiv ×2 = {value * 2}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1">
+        <NumInput value={value} min={0} onChange={onValue} title={`${short}-Wert`} className="h-[38px] min-h-[38px] w-10! px-1 text-sm font-bold" />
+        <Stepper size="sm" ariaLabel={`${short}-Punkte`} value={points.cur} min={0} max={points.max} onChange={(cur) => onPoints({ ...points, cur })} />
+        <span className="font-mono text-xs text-slate-500">/</span>
+        <NumInput
+          value={points.max}
+          min={0}
+          onChange={(max) => onPoints({ max, cur: Math.min(points.cur, max) })}
+          title={`${short}-Punkte max`}
+          className="h-8 min-h-8 w-10! px-1 text-xs"
+        />
+      </div>
+      {note && <span className="font-mono text-[10px] text-slate-400">{note}</span>}
+    </div>
+  );
+}
 
 function DeathPips({ label, count, filled, onChange, tone }: { label: string; count: number; filled: number; onChange: (n: number) => void; tone: 'green' | 'red' }) {
   return (
@@ -20,7 +64,7 @@ function DeathPips({ label, count, filled, onChange, tone }: { label: string; co
               ? tone === 'green'
                 ? 'border-emerald-300 bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]'
                 : 'border-red-300 bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.7)]'
-              : 'border-slate-600 bg-slate-900',
+              : 'pip-empty border-slate-600 bg-slate-900',
           )}
         />
       ))}
@@ -37,6 +81,8 @@ export function CombatVitalsPanel() {
   const dying = v.lp.cur <= 0;
   const activeCount = activeStatusCount(char);
   const bel = effectiveBel(char);
+  const halfMove = halvedMovement(char);
+  const wapGrade = WAP_GRADES.find((g) => v.wap >= g.from && v.wap <= g.to);
 
   return (
     <div className="space-y-3">
@@ -44,14 +90,27 @@ export function CombatVitalsPanel() {
         title="Vital- & Kampfwerte"
         icon={<HeartPulse className="size-4" />}
         actions={
-          <div className="flex items-center gap-1">
-            <Btn small onClick={() => update((c) => void (c.vitals.reactions.cur = c.vitals.reactions.max))}>
+          <div className="flex flex-wrap items-center justify-end gap-1">
+            <Btn small title="Reaktionen auffüllen" onClick={() => update((c) => void (c.vitals.reactions.cur = c.vitals.reactions.max))}>
               <RefreshCcw className="size-3.5" /> Neue Runde
             </Btn>
             <Btn
               small
+              title="Kampfende: ADR auf 0, Schilde voll, Reaktionen auffüllen"
+              onClick={() =>
+                update((c) => {
+                  c.vitals.adr = 0;
+                  c.vitals.shields.cur = c.vitals.shields.max;
+                  c.vitals.reactions.cur = c.vitals.reactions.max;
+                })
+              }
+            >
+              <Flag className="size-3.5" /> Kampfende
+            </Btn>
+            <Btn
+              small
               tone="amber"
-              title="Anstrengung zurücksetzen, Reaktionen & Techniken-Zähler auffüllen, Schilde voll"
+              title="Lange Rast (GRW S. 18) – 1h: KON W6 gg. ERP · 8h: KON×2 W6 gg. Anstr. & ERP · 24h: KON×2 W6 LP. (Würfe am Tisch; hier: Anstrengung zurücksetzen, Reaktionen & Techniken-Zähler auffüllen, Schilde voll)"
               onClick={() =>
                 update((c) => {
                   Object.values(c.attributes).forEach((a) => (a.spentEffort = 0));
@@ -140,17 +199,35 @@ export function CombatVitalsPanel() {
           </StatTile>
         </div>
 
-        {/* Kompakte 3er-Leiste für INI / PW / GW */}
-        <div className="grid grid-cols-3 gap-2">
+        {/* INI & Bewegung (passiv) */}
+        <div className="grid grid-cols-2 gap-2">
           <StatTile label="Initiative (INI)">
             <NumInput value={v.ini} onChange={(n) => update((c) => void (c.vitals.ini = n))} className="h-8 min-h-8 w-full text-sm font-bold" />
           </StatTile>
-          <StatTile label="Phys. Wid. (PW)">
-            <NumInput value={v.pw} onChange={(n) => update((c) => void (c.vitals.pw = n))} className="h-8 min-h-8 w-full text-sm font-bold" />
+          <StatTile label="Bewegung (m)" sub={halfMove !== null ? `eff. ${halfMove} m` : undefined} tone={halfMove !== null ? 'cyan' : 'slate'}>
+            <NumInput value={v.movement} min={0} onChange={(n) => update((c) => void (c.vitals.movement = n))} title="Bewegung in Metern" className="h-8 min-h-8 w-full text-sm font-bold" />
           </StatTile>
-          <StatTile label="Geist. Wid. (GW)">
-            <NumInput value={v.gw} onChange={(n) => update((c) => void (c.vitals.gw = n))} className="h-8 min-h-8 w-full text-sm font-bold" />
-          </StatTile>
+        </div>
+
+        {/* Widerstände PW / GW mit Widerstandspunkten (rein informativ, keine Würfe) */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <ResistTile
+            label="Phys. Wid. (PW)"
+            short="PW"
+            value={v.pw}
+            points={v.pwPoints}
+            onValue={(n) => update((c) => void (c.vitals.pw = n))}
+            onPoints={(t) => update((c) => void (c.vitals.pwPoints = t))}
+          />
+          <ResistTile
+            label="Geist. Wid. (GW)"
+            short="GW"
+            value={v.gw}
+            points={v.gwPoints}
+            note={v.wap > 0 && wapGrade ? `WAP-Grad ${wapGrade.grade}: Ment. Widerstand ${fmtMod(wapGrade.mod)}` : undefined}
+            onValue={(n) => update((c) => void (c.vitals.gw = n))}
+            onPoints={(t) => update((c) => void (c.vitals.gwPoints = t))}
+          />
         </div>
 
         {/* Rüstung & EP Kurzzeile */}
@@ -160,7 +237,7 @@ export function CombatVitalsPanel() {
             <span>NRW <b>{char.armor.nrw}</b></span>
             <span>RW <b>{char.armor.rwIst}</b>/{char.armor.rwSoll}</span>
             <span>HÄR <b>{char.armor.haerte}</b></span>
-            <span title="effBEL = max(0, BEL − ⌊STR/2⌋)">
+            <span title="eff. BEL = max(0, BEL − ⌊STR/2⌋) + ERP">
               eff.BEL <b className={bel > 0 ? 'text-red-400' : 'text-slate-100'}>{bel}</b>
             </span>
           </div>
@@ -324,7 +401,7 @@ export function WapPanel() {
                     aria-label={`WAP ${n}`}
                     aria-pressed={n <= v.wap}
                     onClick={() => update((c) => void (c.vitals.wap = c.vitals.wap === n ? n - 1 : n))}
-                    className={cx('aspect-square min-h-5 touch-manipulation rounded-[2px] border', n <= v.wap ? 'border-red-300 bg-red-500' : 'border-slate-700 bg-slate-900')}
+                    className={cx('aspect-square min-h-5 touch-manipulation rounded-[2px] border', n <= v.wap ? 'border-red-300 bg-red-500' : 'pip-empty border-slate-700 bg-slate-900')}
                   />
                 );
               })}
@@ -346,6 +423,57 @@ export function WapPanel() {
           Angefangene Grade: <span className="text-red-400">{grades}</span> → +{grades} PEW auf BEH gg. Verrücktheiten
         </span>
       </div>
+      <label className="flex flex-col gap-1">
+        <span className="label">Aktive Verrücktheiten / Traumata</span>
+        <TextArea rows={2} value={char.madnesses} onChange={(val) => update((c) => void (c.madnesses = val))} placeholder="z. B. Paranoia, Albträume …" />
+      </label>
+    </Panel>
+  );
+}
+
+/** Menü 4 (Rechts): Sozialer Kampf (GRW S. 100–101) – reiner Tracker, keine Würfe */
+export function SocialCombatPanel() {
+  const { char, update } = useSheet();
+  const so = char.social;
+  const gw = char.vitals.gw;
+  const changed = so.conviction.cur !== 2 || so.conviction.max !== 2 || so.endureUsed !== 0;
+  return (
+    <Panel title="Sozialer Kampf" icon={<MessagesSquare className="size-4" />} collapsible defaultOpen={changed} bodyClassName="p-2.5 space-y-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <StatTile label="Überzeugung" sub={`Ref. GW×2 = ${gw * 2}`} tone="amber">
+          <Stepper
+            size="sm"
+            tone="amber"
+            ariaLabel="Überzeugung"
+            value={so.conviction.cur}
+            min={0}
+            max={so.conviction.max}
+            onChange={(n) => update((c) => void (c.social.conviction.cur = n))}
+          />
+          <span className="font-mono text-xs text-slate-500">/</span>
+          <NumInput
+            value={so.conviction.max}
+            min={0}
+            title="Überzeugung max"
+            onChange={(n) => update((c) => void ((c.social.conviction.max = n), (c.social.conviction.cur = Math.min(c.social.conviction.cur, n))))}
+            className="h-8 min-h-8 w-11 text-xs"
+          />
+        </StatTile>
+        <StatTile label="Durchhalten genutzt" sub={`${so.endureUsed} / ${gw}`} tone={gw > 0 && so.endureUsed >= gw ? 'red' : 'slate'}>
+          <Stepper size="sm" ariaLabel="Durchhalten genutzt" value={so.endureUsed} min={0} max={Math.max(0, gw)} onChange={(n) => update((c) => void (c.social.endureUsed = n))} />
+          <Btn
+            small
+            className="ml-auto"
+            title="Überzeugung auffüllen & Durchhalten zurücksetzen (Konfliktende)"
+            onClick={() => update((c) => void ((c.social.conviction.cur = c.social.conviction.max), (c.social.endureUsed = 0)))}
+          >
+            Reset
+          </Btn>
+        </StatTile>
+      </div>
+      <p className="text-[11px] leading-snug text-slate-500">
+        Überzeugung = „LP“ im sozialen Kampf (GW × 2), Argumente verursachen Schaden = Attribut. Durchhalten: bis zu GW-mal ignorieren.
+      </p>
     </Panel>
   );
 }

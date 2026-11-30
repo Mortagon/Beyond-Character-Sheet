@@ -92,11 +92,11 @@ export function DiceHud() {
               className={cx(
                 'flex h-12 min-w-[4.25rem] flex-col items-center justify-center rounded-md border px-2 transition-opacity',
                 DIE_STYLES[k].cls,
-                pool[k] === 0 && 'opacity-30',
+                pool[k] === 0 && 'die-zero opacity-30',
               )}
             >
               <span className="font-mono text-xl font-black leading-none tabular-nums">{pool[k]}</span>
-              <span className="mt-0.5 text-[9px] font-bold tracking-wider opacity-80">
+              <span className="die-suffix mt-0.5 text-[9px] font-bold tracking-wider opacity-80">
                 {DIE_STYLES[k].name} · {DIE_STYLES[k].label}
               </span>
             </div>
@@ -127,7 +127,7 @@ export function DiceHud() {
             {MULTI_ACTIONS.map((m) => (
               <Btn key={m.label} small tone={multi === m.pew && m.pew > 0 ? 'red' : 'slate'} active={multi === m.pew} onClick={() => setMulti(m.pew)}>
                 {m.label}
-                <span className="font-mono opacity-70">({m.pew})</span>
+                <span className="light-opaque font-mono opacity-70">({m.pew})</span>
               </Btn>
             ))}
           </div>

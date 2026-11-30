@@ -211,3 +211,39 @@ Der Beyond-Logo-Übergangsbildschirm war in zwei Fällen kaputt:
 | Console-/Page-Errors | 0 | 0 |
 
 Screenshots: `test-screenshots/transition-fix-{reduce,no-preference}-{2-dark-to-light-300ms,3-light-final,4-light-to-dark-150ms,5-light-to-dark-300ms,6-dark-final}.png`.
+
+## 10. Light-Mode-Kontrast & Charakterbogen-Systeme (TASK_SHEET_AND_LIGHTMODE.md)
+
+Grundsatz: Die App bleibt ein reiner Informations- und Tracker-Bogen. Es gibt weiterhin keinen Attribut-Umschalter, keine Würfel- oder Probe-Buttons und keine automatischen Rast-Würfe.
+
+### Teil 1: Light-Mode-Kontrast (`src/index.css`)
+- Der Light-Mode-Override-Block wird jetzt erzeugt, nicht mehr von Hand gepflegt. **Jede** `html.theme-light`-Farbregel schließt den Übergangsbildschirm per `:not(.theme-transition-overlay, .theme-transition-overlay *)` aus.
+- Textfarben `*-200/300/400/500` (Amber, Cyan, Rot, Emerald), `violet-400`, `slate-500/600` und Opacity-Varianten (`text-cyan-400/80` usw.) sind auf die Werte aus dem Task-Sheet abgedunkelt. Abweichung: `text-slate-500` ist `#556274`, weil `#64748b` auf `#eef2f6` nur 4,23:1 erreicht.
+- Aktive Hintergründe `bg-{amber,cyan,red,emerald}-500/*`, `bg-red-950/*` und `bg-emerald-950/95` (Toasts) bekommen helle Pastelltöne. Dunkle `hover:`/`active:`/`focus:`-Blitze sind neutralisiert, und die Ränder in Amber, Cyan, Rot und Emerald wurden abgedunkelt.
+- Neue Marker-Klassen, die nur im Light Mode wirken: `pip-empty` und `pip-on-slate` für Pips, Todeswurf- und WAP-Kästchen, `die-suffix` und `light-opaque` gegen abgedunkelte Badge-Kürzel, `die-zero` (leere HUD-Würfel erscheinen grau statt mit 30 % Deckkraft) sowie `<mark>` im Regelwerk.
+
+### Teil 2: Systeme & passive Regel-Logik
+| # | Änderung | Dateien |
+|---|---|---|
+| 1 | `effectiveBel = max(0, BEL − ⌊STR/2⌋) + ERP`. Die Formel steht ausgeschrieben im `ArmorPanel`. `effortExtraCost` (ERP + Wunden des Attributs + Interne Schäden) erscheint als Badge `Kosten +n` unter `Anstr.`. **Hinweis:** ERP fließt damit auch in die Auto-PEW des HUD bei körperlichen Aktionen ein. | `dice.ts`, `AttributesPanel.tsx`, `InventoryTab.tsx` |
+| 2 | Für VOR gilt `(GLK − ausgegebene Sitzungs-GlkW) × 2`, die Formel steht im HUD. Eine Änderung von GLK zieht den Glückspool mit, solange dessen Max dem alten GLK-Wert entsprach. | `dice.ts`, `AttributesPanel.tsx` |
+| 3 | Pool-Limit 12 für Fertigkeit, Wissen (mit INT-Bezug) und Waffe, angezeigt als `(Max 12 aus N)`. | `dice.ts` |
+| 4 | Neuer Status `Geblendet`. | `rules.ts` |
+| 5 | `pwPoints`/`gwPoints` als Tracker (cur/max), Hinweis `Aktiv ×2`, bei GW zusätzlich der WAP-Grad-Modifikator. Neu sind außerdem `movement` mit `eff. m/2` bei Frost oder Verlangsamt (auch im Attribut-Footer), der Button **Kampfende** (ADR 0, Schilde und Reaktionen voll) und ein präzisierter Tooltip für die Lange Rast (GRW S. 18). | `types.ts`, `character.ts`, `VitalsPanel.tsx` |
+| 6 | Stammdaten `origin`, `house`, `background`, `heritageNote` mit `<datalist>`-Vorschlägen (7 Welten, 6 Häuser), als einklappbares Panel in Menü 6. | `NotesTab.tsx`, `rules.ts`, `ui.tsx` (`TextInput.list`) |
+| 7 | Feld `madnesses` (Verrücktheiten / Traumata) im `WapPanel`. | `VitalsPanel.tsx` |
+| 8 | `SocialCombatPanel`: Überzeugung (Referenz GW × 2) und Durchhalten (cur/GW), einklappbar, in Menü 4 rechts über WAP. | `VitalsPanel.tsx`, `App.tsx` |
+| 9 | `ArchetypeFocusPanel` (Stand, Glyphe, Wort, Artefakt, Mutation, Fokus) in Menü 4 links. Cyberdeck mit `ramUsed`-Stepper und Quickhack-Liste inkl. der 10 GRW-Presets. Fahrzeugwerte (Geschwindigkeit, Wendigkeit, Sensoren, Computer, Frachtzeilen, Ersatzteile). `CraftingPanel` für Rohstoffe (7 Arten, Stufe 1–9) und Baupläne (FP- und Tage-Hinweis) in Menü 6. | `TechniquesPanel.tsx`, `CompanionsTab.tsx`, `presets.ts`, `InventoryTab.tsx` |
+| 10 | `normalizeCharacter` füllt alle neuen Felder und Listen bei bestehenden v1-Charakteren auf. `duplicateCharacter` vergibt neue IDs. `cloudSync.fingerprint` serialisiert weiterhin das gesamte `Character`-Objekt, Cloud-Daten laufen ebenfalls durch `normalizeCharacter`. | `character.ts` |
+
+Einklappbare Panels öffnen jetzt automatisch, sobald ein leerer Bereich befüllt wird (`Panel`: `defaultOpen` wechselt von false auf true).
+
+### Verifikation
+- `npm.cmd run build`: Exit-Code 0.
+- Playwright (Chromium headless, 1280×800, temporär außerhalb des Repos installiert und wieder gelöscht, `package.json` und `package-lock.json` unverändert) gegen `http://localhost:5173`: **33/33 PASS**.
+  - Ein Legacy-v1-Charakter ohne die neuen Felder wird per `localStorage` injiziert und lädt fehlerfrei.
+  - Light Mode: `Angeschlagen` `rgb(120,53,15)` auf `rgb(254,243,199)`, `Betäubt` `rgb(127,29,29)` auf `rgb(254,226,226)`, `Frost` `rgb(22,78,99)` auf `rgb(207,250,254)`.
+  - WCAG-Prüfung (Text- und Hintergrundfarben per `getComputedStyle`, Alpha und Opacity eingerechnet) über alle 7 Menüs, mit gefülltem HUD und aufgeklappten Panels: **602 Textelemente, 0 unter 4,5:1** (große Schrift: 3:1). Deaktivierte Bedienelemente sind gemäß WCAG ausgenommen. Der Hover-Zustand eines Standard-Buttons bleibt hell (`rgb(226,232,240)`).
+  - Systeme: Badge `Kosten +2`, VOR-Formel `GLK 3 − 1 GlkW = 2 × 2 = 4`, Sync GLK 3→4 des Glückspools, `+ ERP 2 = 4` im ArmorPanel, `(Max 12 aus 16) = 12`, PW `Aktiv ×2`, Bewegung `eff. 4 m`, Kampfende, RAM `1 / 2`, Quickhack-Preset, Datalist. Alle neuen Werte bleiben nach einem Reload erhalten.
+  - 0 Console- und Page-Errors.
+- Screenshots: `test-screenshots/lightmode-statuses.png` und `test-screenshots/systems-{1-vitals,2-ruestung,3-techniken-geist,4-drohnen-cyberdeck,5-inventar-stammdaten}.png`.
