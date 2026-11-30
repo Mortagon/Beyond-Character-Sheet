@@ -4,8 +4,24 @@ import { useId } from 'react';
  * Originalgetreues Beyond-Emblem (GRW S. 1 & S. 190):
  * Konzentrische goldene Orbitalringe mit Planetenknoten und verschlungenem Doppelring im Zentrum.
  */
-export function BeyondEmblem({ className = 'size-24', spin = false }: { className?: string; spin?: boolean }) {
+export function BeyondEmblem({
+  className = 'size-24',
+  spin = false,
+  tone,
+}: {
+  className?: string;
+  spin?: boolean;
+  /**
+   * Feste Farbgebung der inneren Knoten-Füllung unabhängig vom aktuellen Theme (z. B. im Übergangsbildschirm).
+   * Ohne `tone` folgt die Füllung dem Theme über `.beyond-logo-fill`.
+   */
+  tone?: 'dark' | 'light';
+}) {
   const gradId = useId();
+  // Inline-Style schlägt die `html.theme-light .beyond-logo-fill`-Regel; ohne tone greift die Klasse.
+  const fillProps = tone
+    ? { style: { fill: tone === 'light' ? '#f8fafc' : '#0b0e14' } }
+    : { fill: '#0b0e14', className: 'beyond-logo-fill' };
   return (
     <svg viewBox="0 0 200 200" fill="none" className={className} aria-hidden="true">
       <defs>
@@ -25,16 +41,16 @@ export function BeyondEmblem({ className = 'size-24', spin = false }: { classNam
         <circle cx="100" cy="100" r="36" stroke={`url(#${gradId})`} strokeWidth="2.2" />
 
         {/* Orbital-Knoten */}
-        <circle cx="59" cy="64" r="5.5" fill="#0b0e14" stroke={`url(#${gradId})`} strokeWidth="2.5" className="beyond-logo-fill" />
-        <circle cx="131" cy="52" r="4.5" fill="#0b0e14" stroke={`url(#${gradId})`} strokeWidth="2.4" className="beyond-logo-fill" />
-        <circle cx="169" cy="120" r="5.5" fill="#0b0e14" stroke={`url(#${gradId})`} strokeWidth="2.5" className="beyond-logo-fill" />
-        <circle cx="146" cy="177" r="4.8" fill="#0b0e14" stroke={`url(#${gradId})`} strokeWidth="2.4" className="beyond-logo-fill" />
+        <circle cx="59" cy="64" r="5.5" {...fillProps} stroke={`url(#${gradId})`} strokeWidth="2.5" />
+        <circle cx="131" cy="52" r="4.5" {...fillProps} stroke={`url(#${gradId})`} strokeWidth="2.4" />
+        <circle cx="169" cy="120" r="5.5" {...fillProps} stroke={`url(#${gradId})`} strokeWidth="2.5" />
+        <circle cx="146" cy="177" r="4.8" {...fillProps} stroke={`url(#${gradId})`} strokeWidth="2.4" />
 
         {/* Doppel-Mond-Knoten unten links */}
         <g transform="translate(49, 136)">
-          <circle cx="0" cy="0" r="10.5" fill="#0b0e14" stroke={`url(#${gradId})`} strokeWidth="2.5" className="beyond-logo-fill" />
-          <circle cx="0" cy="0" r="5" fill="#0b0e14" stroke={`url(#${gradId})`} strokeWidth="2.2" className="beyond-logo-fill" />
-          <circle cx="10.5" cy="8.5" r="3.2" fill="#0b0e14" stroke={`url(#${gradId})`} strokeWidth="2" className="beyond-logo-fill" />
+          <circle cx="0" cy="0" r="10.5" {...fillProps} stroke={`url(#${gradId})`} strokeWidth="2.5" />
+          <circle cx="0" cy="0" r="5" {...fillProps} stroke={`url(#${gradId})`} strokeWidth="2.2" />
+          <circle cx="10.5" cy="8.5" r="3.2" {...fillProps} stroke={`url(#${gradId})`} strokeWidth="2" />
         </g>
       </g>
 
@@ -51,9 +67,11 @@ export function BeyondEmblem({ className = 'size-24', spin = false }: { classNam
  * Originalgetreuer BEYØND-Schriftzug mit durchgehendem Pfeil und Blitz-Schnitt im O (GRW S. 1).
  */
 export function BeyondWordmark({ className = 'w-64', tone = 'auto' }: { className?: string; tone?: 'light' | 'dark' | 'auto' }) {
-  const colorClass = tone === 'light' ? 'text-slate-950' : tone === 'dark' ? 'text-slate-100' : 'text-slate-100 light-ink';
+  // Feste Töne inline, damit `html.theme-light .text-slate-100 { … !important }` sie nicht umfärbt.
+  const colorClass = tone === 'auto' ? 'text-slate-100 light-ink' : '';
+  const style = tone === 'light' ? { color: '#020617' } : tone === 'dark' ? { color: '#f1f5f9' } : undefined;
   return (
-    <svg viewBox="0 0 420 96" fill="none" className={`${className} ${colorClass}`} role="img" aria-label="BEYOND">
+    <svg viewBox="0 0 420 96" fill="none" className={`${className} ${colorClass}`.trim()} style={style} role="img" aria-label="BEYOND">
       {/* B */}
       <path
         d="M18 22 H52 C65 22 72 29 72 39 C72 45 68 49 62 51 C69 53 74 58 74 66 C74 76 66 83 52 83 H18 V68 H48 C54 68 57 65 57 61 C57 57 54 54 48 54 H18 V44 H46 C52 44 55 41 55 37 C55 33 52 31 46 31 H18 Z"

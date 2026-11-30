@@ -109,14 +109,28 @@
   }
 }
 
-/* Barrierefreiheit: Animationen (Theme-Übergang, Logo-Rotation, Pulsieren) bei reduzierter Bewegung abschalten */
+/* Barrierefreiheit: Animationen bei reduzierter Bewegung abschalten.
+   Ausnahme: der bewusst per Klick ausgelöste Theme-Übergangsbildschirm (.theme-transition-overlay)
+   behält seine Animationen, sonst bliebe er unsichtbar (Fade endet sofort bei opacity 0). */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *:not(.theme-transition-overlay, .theme-transition-overlay *),
+  *:not(.theme-transition-overlay, .theme-transition-overlay *)::before,
+  *:not(.theme-transition-overlay, .theme-transition-overlay *)::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .theme-transition-overlay {
+    animation: beyondFade 950ms ease-in-out forwards !important;
+  }
+  .theme-transition-overlay .animate-spin,
+  .theme-transition-overlay .animate-\[spin_18s_linear_infinite\] {
+    animation-duration: 18s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .theme-transition-overlay .animate-ping {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
   }
 }
 

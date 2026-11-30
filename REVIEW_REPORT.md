@@ -189,3 +189,25 @@ Google-Login und Firestore-Sync gegen das Live-Projekt (laut Vorgabe kein Login)
 | Gegenprobe „grösse“ / „groesse“ | **PASS** | gleiche Trefferzahl |
 | Login-Popup öffnen + schließen | **PASS** | `fix-03-login-popup.png`; Hinweis „Anmeldung abgebrochen“ erscheint als neutraler Status-Toast, kein Alert (`fix-04-anmeldung-abgebrochen.png`), verschwindet nach ~2,5 s. Firebase meldet das Schließen erst nach ca. 10 s (internes Polling/Timeout des SDK). |
 | Console-Errors | **PASS** | keine |
+
+## 9. Theme-Transition-Fix (Light/Dark-Übergang)
+
+Der Beyond-Logo-Übergangsbildschirm war in zwei Fällen kaputt:
+
+| # | Ursache | Fix |
+|---|---|---|
+| 1 | **Reduzierte Bewegung:** `handleToggleTheme` (`src/App.tsx`) schaltete bei `prefers-reduced-motion: reduce` sofort ohne Übergang um. Zusätzlich setzte die globale Media-Query in `src/index.css` alle Animationen auf 0,01 ms, sodass der Fade sofort bei `opacity: 0` endete und das Overlay unsichtbar blieb. | Early-Return und `prefersReducedMotion()` entfernt, der Übergang läuft jetzt bei jedem Klick. Die Media-Query nimmt `.theme-transition-overlay` und alle Elemente darin per `:not(...)` aus und setzt dort explizit `beyondFade 950ms`, die Emblem-Rotation (18 s, endlos) und `animate-ping` (1 s, endlos). Für den Rest der App gilt die Reduktion weiter. |
+| 2 | **Light → Dark:** Das Overlay nutzte `bg-[#0b0e14]`/`text-slate-100`. Bis zum Theme-Swap nach 430 ms ist `html.theme-light` noch aktiv, und dessen `!important`-Overrides färbten Overlay, Schriftzug und Emblem-Knoten hell. Der „Nacht-Modus“-Übergang erschien dadurch zuerst hell. | Das Overlay hat die Klasse `theme-transition-overlay` und Inline-Farben (`#f1f5f9`/`#0f172a` bei Light, `#0b0e14`/`#f1f5f9` bei Dark). `BeyondEmblem` hat eine optionale Prop `tone?: 'dark' \| 'light'` und setzt den Knoten-Fill dann inline (`#f8fafc` bzw. `#0b0e14`). Ohne `tone` bleibt es bei `.beyond-logo-fill`. `BeyondWordmark` setzt feste Töne ebenfalls inline statt über `text-slate-*`. |
+
+**Test:** `npm run build` mit Exit-Code 0. Playwright (Chromium headless, 1280×800, temporär außerhalb des Projekts installiert und wieder entfernt) gegen `http://localhost:5173` in zwei Contexts, `reducedMotion: 'reduce'` und `'no-preference'`. In beiden Contexts alle 16 Prüfungen **PASS**:
+
+| Prüfung | reduce | no-preference |
+|---|---|---|
+| Dark → Light, ~300 ms: Overlay-Opacity / Hintergrund | 1 / `rgb(241, 245, 249)` | 1 / `rgb(241, 245, 249)` |
+| Dark → Light: Ende in `html.theme-light`, Overlay entfernt | PASS | PASS |
+| Light → Dark, ~150 ms (vor dem 430-ms-Swap, `theme-light` noch aktiv): Hintergrund / Text / Emblem-Fill | `rgb(11, 14, 20)` / `rgb(241, 245, 249)` / `rgb(11, 14, 20)` | identisch |
+| Light → Dark, ~300 ms: Opacity | 1 | 1 |
+| Light → Dark: Ende im Dark Mode, Overlay entfernt | PASS | PASS |
+| Console-/Page-Errors | 0 | 0 |
+
+Screenshots: `test-screenshots/transition-fix-{reduce,no-preference}-{2-dark-to-light-300ms,3-light-final,4-light-to-dark-150ms,5-light-to-dark-300ms,6-dark-final}.png`.

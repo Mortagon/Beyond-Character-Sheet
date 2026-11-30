@@ -55,10 +55,6 @@ function loadInitialTheme(): ThemeMode {
   }
 }
 
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-}
-
 function buildTemplate(key: string): Character {
   return (TEMPLATES.find((t) => t.key === key) ?? TEMPLATES[0]).build();
 }
@@ -236,10 +232,6 @@ export default function App() {
   const handleToggleTheme = () => {
     if (transition.active) return;
     const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
-    if (prefersReducedMotion()) {
-      setTheme(next);
-      return;
-    }
     setTransition({ active: true, targetTheme: next });
     themeTimers.current = [
       window.setTimeout(() => setTheme(next), THEME_SWAP_MS),
