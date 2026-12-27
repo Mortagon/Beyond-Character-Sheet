@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BookOpen, Bot, FileUp, Gauge, ListChecks, Package, Shield, Sparkles, X } from 'lucide-react';
+import { BookOpen, Bot, FileUp, Gauge, ListChecks, LogIn, Package, Shield, Sparkles, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { Character, ProbeRef } from './types';
 import { SheetContext, type SheetContextValue } from './context';
@@ -45,7 +45,6 @@ const THEME_SWAP_MS = 430;
 /** Gesamtdauer des Übergangs (muss zur `beyondFade`-Animation in ThemeTransition passen) */
 const THEME_TRANSITION_MS = 960;
 const LOCAL_SAVE_DEBOUNCE_MS = 250;
-const CLOUD_SAVE_DEBOUNCE_MS = 1000;
 
 function loadInitialTheme(): ThemeMode {
   try {
@@ -59,7 +58,20 @@ function buildTemplate(key: string): Character {
   return (TEMPLATES.find((t) => t.key === key) ?? TEMPLATES[0]).build();
 }
 
-function TemplatePicker({ onPick, onClose, onImport, firstRun }: { onPick: (key: string) => void; onClose?: () => void; onImport: (f: File) => void; firstRun: boolean }) {
+function TemplatePicker({
+  onPick,
+  onClose,
+  onImport,
+  onLogin,
+  firstRun,
+}: {
+  onPick: (key: string) => void;
+  onClose?: () => void;
+  onImport: (f: File) => void;
+  /** Nur im Willkommens-Screen ohne Login: Cloud-Charaktere laden, ohne vorher ein Dummy-Blatt anzulegen */
+  onLogin?: () => void;
+  firstRun: boolean;
+}) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -111,10 +123,19 @@ function TemplatePicker({ onPick, onClose, onImport, firstRun }: { onPick: (key:
           ))}
         </div>
         <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-700/60 pt-4">
-          <span className="text-xs text-slate-500">Bereits einen Charakter als JSON gesichert?</span>
-          <Btn tone="cyan" onClick={() => fileRef.current?.click()}>
-            <FileUp className="size-4" /> JSON importieren
-          </Btn>
+          <span className="text-xs text-slate-500">
+            {firstRun && onLogin ? 'Charaktere bereits in der Cloud oder als JSON gesichert?' : 'Bereits einen Charakter als JSON gesichert?'}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {firstRun && onLogin && (
+              <Btn tone="amber" onClick={onLogin} title="Mit Google anmelden und gespeicherte Charaktere aus Firestore laden">
+                <LogIn className="size-4" /> Google Login
+              </Btn>
+            )}
+            <Btn tone="cyan" onClick={() => fileRef.current?.click()}>
+              <FileUp className="size-4" /> JSON importieren
+            </Btn>
+          </div>
           <input
             ref={fileRef}
             type="file"
@@ -257,13 +278,11 @@ export default function App() {
   const lastCloudSnapshot = useRef<CloudSnapshot | null>(null);
   /** Serialisiert Cloud-Saves, damit sich Batches nicht überholen. */
   const cloudQueue = useRef<Promise<void>>(Promise.resolve());
-  /** Sofort-Ausführung des anstehenden (debounced) Cloud-Saves, z. B. wenn der Tab versteckt wird. */
-  const pendingCloudSave = useRef<(() => void) | null>(null);
   const cloudErrorShown = useRef(false);
 
   const showCloudError = useCallback(async (err: unknown) => {
     setCloudSync('error');
-    if (cloudErrorShown.current) return; // Fehler-Toast nicht bei jedem Debounce-Zyklus wiederholen
+    if (cloudErrorShown.current) return; // Fehler-Toast nicht mehrfach für denselben Fehler wiederholen
     cloudErrorShown.current = true;
     const fb = await loadFirebase();
     setToast({ msg: fb.formatFirebaseError(err), error: true });
@@ -295,7 +314,9 @@ export default function App() {
             lastCloudSnapshot.current = cloud.snapshot;
             cloudUidRef.current = nextUser.uid;
             setState((prev) => mergeCharacterStates(prev, cloud.state));
-            setCloudReadyUid(nextUser.uid); // Save-Effekt lädt den gemergten Stand hoch, falls er abweicht
+            // Status-Effekt markiert 'dirty', falls der gemergte Stand von der Cloud abweicht (Upload nur manuell)
+            setCloudSync('synced');
+            setCloudReadyUid(nextUser.uid);
             setToast({ msg: `Cloud-Sync aktiv (${nextUser.displayName || nextUser.email}).` });
           } catch (err) {
             if (!cancelled && seq === authSeq) void showCloudError(err);
@@ -319,10 +340,8 @@ export default function App() {
   }, [state]);
 
   useEffect(() => {
-    const flush = () => {
-      saveState(stateRef.current);
-      pendingCloudSave.current?.(); // Cloud-Write nicht erst nach dem Debounce (Tablet: App-Wechsel)
-    };
+    // Nur lokal sichern – Cloud-Writes laufen ausschließlich über den Speichern-Button
+    const flush = () => saveState(stateRef.current);
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') flush();
     };
@@ -334,56 +353,59 @@ export default function App() {
     };
   }, []);
 
-  /** Schreibt den aktuellen Stand (nur Differenzen) für `uid` in die Cloud. Läuft seriell. */
+  /**
+   * Schreibt den aktuellen Stand (nur Differenzen) für `uid` in die Cloud. Läuft seriell.
+   * Liefert `true`, wenn tatsächlich Änderungen geschrieben wurden.
+   */
   const queueCloudSave = useCallback(
-    (uid: string) => {
-      cloudQueue.current = cloudQueue.current.then(async () => {
+    (uid: string): Promise<boolean> => {
+      const run = cloudQueue.current.then(async () => {
         const prev = lastCloudSnapshot.current;
-        if (cloudUidRef.current !== uid || !prev) return; // inzwischen ab-/umgemeldet
+        if (cloudUidRef.current !== uid || !prev) return false; // inzwischen ab-/umgemeldet
         const current = stateRef.current;
         const diff = diffCloud(current, prev);
         if (isEmptyDiff(diff)) {
           setCloudSync('synced');
-          return;
+          return false;
         }
         try {
           const fb = await loadFirebase();
           await fb.saveCloudChanges(uid, diff);
-          if (cloudUidRef.current !== uid) return;
+          if (cloudUidRef.current !== uid) return false;
           lastCloudSnapshot.current = snapshotOf(current);
           cloudErrorShown.current = false;
-          // Während des Writes weiter bearbeitet? Dann bleibt der Status bis zum nächsten Save auf „syncing“.
-          if (isEmptyDiff(diffCloud(stateRef.current, lastCloudSnapshot.current))) setCloudSync('synced');
+          // Während des Writes weiter bearbeitet? Dann bleiben ungespeicherte Änderungen übrig.
+          setCloudSync(isEmptyDiff(diffCloud(stateRef.current, lastCloudSnapshot.current)) ? 'synced' : 'dirty');
+          return true;
         } catch (err) {
           if (cloudUidRef.current === uid) void showCloudError(err);
+          return false;
         }
       });
+      cloudQueue.current = run.then(() => undefined);
+      return run;
     },
     [showCloudError],
   );
 
-  // Firestore-Persistenz (debounced, nur nach abgeschlossenem Merge und nur geänderte Charaktere)
+  // Cloud-Status nach abgeschlossenem Merge: nur anzeigen, ob ungespeicherte Änderungen vorliegen (kein Auto-Upload)
   useEffect(() => {
     const prev = lastCloudSnapshot.current;
     if (!user || cloudReadyUid !== user.uid || !prev) return;
-    if (isEmptyDiff(diffCloud(state, prev))) {
-      setCloudSync('synced');
-      return;
-    }
-    setCloudSync('syncing');
+    const next: CloudSyncState = isEmptyDiff(diffCloud(state, prev)) ? 'synced' : 'dirty';
+    setCloudSync((cur) => (cur === 'syncing' || cur === 'error' ? cur : next));
+  }, [state, user, cloudReadyUid]);
+
+  /** Manueller Cloud-Save über den Speichern-Button im Header */
+  const handleCloudSave = () => {
+    if (!user || cloudReadyUid !== user.uid) return;
     const uid = user.uid;
-    const run = () => {
-      window.clearTimeout(timer);
-      if (pendingCloudSave.current === run) pendingCloudSave.current = null;
-      queueCloudSave(uid);
-    };
-    const timer = window.setTimeout(run, CLOUD_SAVE_DEBOUNCE_MS);
-    pendingCloudSave.current = run;
-    return () => {
-      window.clearTimeout(timer);
-      if (pendingCloudSave.current === run) pendingCloudSave.current = null;
-    };
-  }, [state, user, cloudReadyUid, queueCloudSave]);
+    cloudErrorShown.current = false; // manueller Versuch: Fehler erneut melden
+    setCloudSync('syncing');
+    void queueCloudSave(uid).then((written) => {
+      if (written && cloudUidRef.current === uid) setToast({ msg: 'In der Cloud gespeichert.', info: true });
+    });
+  };
 
   useEffect(() => {
     if (!toast) return;
@@ -467,7 +489,12 @@ export default function App() {
   if (!active || !ctx) {
     return (
       <>
-        <TemplatePicker firstRun onPick={(k) => addCharacters([buildTemplate(k)])} onImport={handleImport} />
+        <TemplatePicker
+          firstRun
+          onPick={(k) => addCharacters([buildTemplate(k)])}
+          onImport={handleImport}
+          onLogin={user ? undefined : handleLogin}
+        />
         {overlays}
       </>
     );
@@ -508,6 +535,7 @@ export default function App() {
           cloudSync={cloudSync}
           onLogin={handleLogin}
           onLogout={handleLogout}
+          onCloudSave={handleCloudSave}
         />
 
         {/* 7 Haupt-Menüs */}

@@ -38,7 +38,7 @@ const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export type CloudSyncState = 'offline' | 'syncing' | 'synced' | 'error';
+export type CloudSyncState = 'offline' | 'dirty' | 'syncing' | 'synced' | 'error';
 
 export function subscribeAuth(cb: (user: User | null) => void) {
   return onAuthStateChanged(auth, cb);

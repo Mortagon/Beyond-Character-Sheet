@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  Check,
   Cloud,
   CloudOff,
   Copy,
@@ -13,6 +14,7 @@ import {
   Moon,
   Plus,
   RefreshCw,
+  Save,
   ShieldCheck,
   Sun,
   Trash2,
@@ -45,7 +47,49 @@ interface HeaderProps {
   cloudSync: CloudSyncState;
   onLogin: () => void;
   onLogout: () => void;
+  /** Ungespeicherte Änderungen manuell nach Firestore schreiben */
+  onCloudSave: () => void;
   saved: boolean;
+}
+
+/** Manueller Cloud-Speichern-Button; zeigt zugleich den Sync-Status an */
+function CloudSaveButton({ state, onSave }: { state: CloudSyncState; onSave: () => void }) {
+  switch (state) {
+    case 'dirty':
+      return (
+        <Btn small tone="amber" onClick={onSave} title="Ungespeicherte Änderungen jetzt in die Cloud (Firestore) speichern">
+          <span className="relative">
+            <Save className="size-3.5" />
+            <span className="absolute -top-1 -right-1 size-1.5 animate-pulse rounded-full bg-amber-400" />
+          </span>
+          Speichern
+        </Btn>
+      );
+    case 'error':
+      return (
+        <Btn small tone="red" onClick={onSave} title="Cloud-Speichern fehlgeschlagen – erneut versuchen">
+          <CloudOff className="size-3.5" />
+          Erneut speichern
+        </Btn>
+      );
+    case 'syncing':
+      return (
+        <Btn small tone="cyan" disabled title="Synchronisiere mit Firestore…">
+          <RefreshCw className="size-3.5 animate-spin" />
+          Speichert…
+        </Btn>
+      );
+    case 'synced':
+      return (
+        <Btn small tone="green" disabled title="Alle Änderungen sind in der Cloud gespeichert" className="disabled:opacity-80">
+          <Cloud className="size-3.5" />
+          <span className="hidden sm:inline">Gespeichert</span>
+          <Check className="size-3 sm:hidden" />
+        </Btn>
+      );
+    default:
+      return null;
+  }
 }
 
 export function Header(p: HeaderProps) {
@@ -199,31 +243,7 @@ export function Header(p: HeaderProps) {
               <span className="hidden max-w-28 truncate text-xs font-semibold text-slate-200 xl:inline" title={p.user.email ?? undefined}>
                 {p.user.displayName || p.user.email}
               </span>
-              <span
-                role="status"
-                aria-label={
-                  p.cloudSync === 'synced' ? 'Mit Firestore synchronisiert' : p.cloudSync === 'syncing' ? 'Synchronisiere mit Firestore…' : 'Cloud-Synchronisationsfehler'
-                }
-                title={
-                  p.cloudSync === 'synced'
-                    ? 'Mit Firestore synchronisiert'
-                    : p.cloudSync === 'syncing'
-                      ? 'Synchronisiere mit Firestore…'
-                      : 'Cloud-Synchronisationsfehler'
-                }
-                className={cx(
-                  'inline-flex items-center gap-1 px-1 font-mono text-[10px]',
-                  p.cloudSync === 'synced' ? 'text-emerald-400' : p.cloudSync === 'syncing' ? 'text-amber-400' : 'text-red-400',
-                )}
-              >
-                {p.cloudSync === 'syncing' ? (
-                  <RefreshCw className="size-3.5 animate-spin" />
-                ) : p.cloudSync === 'error' ? (
-                  <CloudOff className="size-3.5" />
-                ) : (
-                  <Cloud className="size-3.5" />
-                )}
-              </span>
+              <CloudSaveButton state={p.cloudSync} onSave={p.onCloudSave} />
               <button
                 type="button"
                 title="Abmelden"
