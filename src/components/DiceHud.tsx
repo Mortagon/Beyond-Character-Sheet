@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Clover, Crosshair, Dices, Minus, Plus, RotateCcw, X, Zap } from 'lucide-react';
+import { Clover, Crosshair, Dices, Minus, Plus, RotateCcw, Star, X, Zap } from 'lucide-react';
 import { useSheet } from '../context';
 import { calculateDicePool, resolveProbe, sumMods, type Modifier } from '../logic/dice';
-import { MULTI_ACTIONS } from '../data/rules';
+import { ATTRS, MULTI_ACTIONS } from '../data/rules';
+import type { AttrKey, Character, ProbeRef } from '../types';
 import { Btn, DIE_STYLES, cx } from './ui';
 
 function MiniStep({ label, value, onChange, tone }: { label: string; value: number; onChange: (v: number) => void; tone: 'cyan' | 'red' }) {
@@ -33,12 +34,118 @@ function MiniStep({ label, value, onChange, tone }: { label: string; value: numb
   );
 }
 
+const probeKey = (p: ProbeRef | null): string => (p ? `${p.type}:${'key' in p ? p.key : p.id}` : '');
+
+function parseProbeKey(k: string): ProbeRef | null {
+  const i = k.indexOf(':');
+  if (i < 0) return null;
+  const type = k.slice(0, i);
+  const rest = k.slice(i + 1);
+  switch (type) {
+    case 'attr':
+    case 'derived':
+      return { type, key: rest as AttrKey };
+    case 'skill':
+    case 'knowledge':
+    case 'weapon':
+      return { type, id: rest };
+    default:
+      return null;
+  }
+}
+
+/** Spezialisierung der Probe (Fertigkeit direkt oder über die verknüpfte Fertigkeit einer Waffe) */
+function probeSpec(c: Character, p: ProbeRef | null): string {
+  if (!p) return '';
+  const skillId = p.type === 'skill' ? p.id : p.type === 'weapon' ? c.weapons.find((w) => w.id === p.id)?.skillId : undefined;
+  return c.skills.find((s) => s.id === skillId)?.spec.trim() ?? '';
+}
+
+/** „Was würfeln?“ – Schnellauswahl aller Proben, unabhängig vom offenen Tab */
+function ProbePicker({ className }: { className?: string }) {
+  const { char, probe, setProbe } = useSheet();
+  const attrs = ATTRS.filter((a) => a.key !== 'PSI' || char.psiEnabled);
+  const isActive = (s: Character['skills'][number]) => s.level > 0 || s.spec !== '' || s.gow > 0 || s.glkw !== 0;
+  const active = char.skills.filter(isActive);
+  const rest = char.skills.filter((s) => !isActive(s));
+  return (
+    <select
+      value={probeKey(probe)}
+      onChange={(e) => setProbe(parseProbeKey(e.target.value))}
+      aria-label="Was würfeln?"
+      title="Was würfeln? – Probe direkt auswählen"
+      className={cx('field h-[38px] min-w-0 text-sm', className)}
+    >
+      <option value="">Was würfeln?…</option>
+      {char.weapons.length > 0 && (
+        <optgroup label="Waffen">
+          {char.weapons.map((w) => (
+            <option key={w.id} value={`weapon:${w.id}`}>
+              {w.name || 'Unbenannte Waffe'}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {active.length > 0 && (
+        <optgroup label="Aktive Fertigkeiten">
+          {active.map((s) => (
+            <option key={s.id} value={`skill:${s.id}`}>
+              {s.name} ({s.attr} + {s.level}){s.spec.trim() ? ` · ${s.spec.trim()}` : ''}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {char.knowledge.length > 0 && (
+        <optgroup label="Wissen & Sprachen">
+          {char.knowledge.map((k) => (
+            <option key={k.id} value={`knowledge:${k.id}`}>
+              {k.name} ({k.linkInt ? `INT + ${k.level}` : k.level})
+            </option>
+          ))}
+        </optgroup>
+      )}
+      <optgroup label="Abgeleitete Attribute">
+        {attrs.map((a) => (
+          <option key={a.key} value={`derived:${a.key}`}>
+            {a.derivedKey} ({a.key} × 2) · {a.derivedName}
+          </option>
+        ))}
+      </optgroup>
+      <optgroup label="Basisattribute">
+        {attrs.map((a) => (
+          <option key={a.key} value={`attr:${a.key}`}>
+            {a.key} · {a.name}
+          </option>
+        ))}
+      </optgroup>
+      {rest.length > 0 && (
+        <optgroup label="Weitere Fertigkeiten">
+          {rest.map((s) => (
+            <option key={s.id} value={`skill:${s.id}`}>
+              {s.name} ({s.attr})
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </select>
+  );
+}
+
 export function DiceHud() {
   const { char, update, probe, setProbe } = useSheet();
   const [tempGlkw, setTempGlkw] = useState(0);
   const [tempPew, setTempPew] = useState(0);
   const [multi, setMulti] = useState(0);
   const [autoOn, setAutoOn] = useState(true);
+  const [specOn, setSpecOn] = useState(false);
+  // Spezialisierung bei Probenwechsel zurücksetzen
+  const key = probeKey(probe);
+  const [specKey, setSpecKey] = useState(key);
+  if (specKey !== key) {
+    setSpecKey(key);
+    setSpecOn(false);
+  }
+  const specName = probeSpec(char, probe);
 
   const resolved = probe ? resolveProbe(char, probe) : null;
 
@@ -46,15 +153,17 @@ export function DiceHud() {
     setTempGlkw(0);
     setTempPew(0);
     setMulti(0);
+    setSpecOn(false);
   };
 
   if (!resolved) {
     return (
       <div className="flex min-h-11 items-center gap-2.5 px-3 py-1.5 text-xs text-slate-500">
         <Dices className="size-4 shrink-0 text-amber-500/80" />
-        <span>
-          <span className="font-semibold text-slate-300">Würfelpool-HUD:</span> Tippe auf ein Attribut, eine Fertigkeit, ein Wissen oder eine Waffe, um den physischen W6-Pool anzuzeigen.
+        <span className="min-w-0 flex-1">
+          <span className="font-semibold text-slate-300">Würfelpool-HUD:</span> Tippe auf ein Attribut, eine Fertigkeit, ein Wissen oder eine Waffe – oder wähle direkt:
         </span>
+        <ProbePicker className="w-64 shrink-0" />
       </div>
     );
   }
@@ -63,6 +172,7 @@ export function DiceHud() {
   if (tempGlkw !== 0) situational.push({ label: 'Situation GlkW', glkw: tempGlkw });
   if (tempPew !== 0) situational.push({ label: 'Situation PEW', pew: tempPew });
   if (multi > 0) situational.push({ label: 'Mehrfachaktion', pew: multi });
+  if (specOn && specName) situational.push({ label: `Spez. (${specName})`, glkw: 2 });
   const all = [...(autoOn ? resolved.auto : []), ...situational];
   const mods = sumMods(resolved.base, all);
   const pool = calculateDicePool({ basePool: resolved.basePool, ...mods });
@@ -73,6 +183,7 @@ export function DiceHud() {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {/* Probe */}
         <div className="min-w-0 max-w-[17rem]">
+          <ProbePicker className="mb-1 w-full" />
           <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-amber-500">
             <Crosshair className="size-3" /> Probe
           </div>
@@ -122,6 +233,11 @@ export function DiceHud() {
           >
             <Clover className="size-3.5" /> −1 Pool ({char.vitals.luckPool.cur})
           </Btn>
+          {specName && (
+            <Btn small tone={specOn ? 'cyan' : 'slate'} active={specOn} onClick={() => setSpecOn((s) => !s)} title="Spezialisierung greift: +2 Glückswürfel">
+              <Star className="size-3.5" /> Spez: {specName} (+2 GlkW)
+            </Btn>
+          )}
           <MiniStep label="PEW" value={tempPew} onChange={setTempPew} tone="red" />
           <div className="flex items-center gap-1">
             {MULTI_ACTIONS.map((m) => (

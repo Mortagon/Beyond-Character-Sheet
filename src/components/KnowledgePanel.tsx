@@ -4,7 +4,7 @@ import { isSameProbe, useSheet } from '../context';
 import type { KnowledgeSkill } from '../types';
 import { KNOWLEDGE_CATEGORIES, KNOWLEDGE_PRESETS } from '../data/rules';
 import { newKnowledge, patchById } from '../logic/character';
-import { quickPool } from '../logic/dice';
+import { effectiveAttr, quickPool } from '../logic/dice';
 import { Btn, ConfirmDelete, DiceBadges, EmptyHint, Field, ModInputs, Panel, Select, Stepper, TextInput, cx } from './ui';
 
 const catColor: Record<string, string> = {
@@ -84,6 +84,9 @@ export function KnowledgePanel() {
       }
       bodyClassName="p-2"
     >
+      <div className="mb-1.5 font-mono text-[10px] text-slate-500" title="Rein informativ: Anzahl Wissensfertigkeiten bei Charaktererschaffung">
+        Start-Limit: ⌈INT/2⌉ = {Math.ceil(effectiveAttr(char, 'INT') / 2)} · Aktuell: {char.knowledge.length}
+      </div>
       <div className="mb-2 flex gap-1.5">
         <select value={preset} onChange={(e) => setPreset(e.target.value)} className="field min-w-0 flex-1 text-sm">
           <option value="">Vorschlag wählen…</option>

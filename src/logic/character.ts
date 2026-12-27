@@ -275,11 +275,21 @@ export function createBlankCharacter(name = 'Neuer Charakter'): Character {
   };
 }
 
-/** Setzt LP / VW / Glückspool etc. sinnvoll aus den Attributen */
+/** Setzt LP / VW / REA / INI / PW / GW / Überzeugung / Glückspool aus den Attributen */
 export function applyAttributeDefaults(c: Character): void {
   const kon = c.attributes.KON.value;
+  const ges = c.attributes.GES.value;
+  const wah = c.attributes.WAH.value;
+  const wil = c.attributes.WIL.value;
+  const glk = c.attributes.GLK.value;
   c.vitals.lp = { cur: kon * 2, max: kon * 2 };
-  c.vitals.luckPool = { cur: c.attributes.GLK.value, max: c.attributes.GLK.value };
+  c.vitals.pw = kon;
+  c.vitals.vw = ges;
+  c.vitals.reactions = { cur: ges, max: ges };
+  c.vitals.ini = wah;
+  c.vitals.gw = wil;
+  c.social.conviction = { cur: wil * 2, max: wil * 2 };
+  c.vitals.luckPool = { cur: glk, max: glk };
 }
 
 type Obj = Record<string, unknown>;

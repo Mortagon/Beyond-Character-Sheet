@@ -79,11 +79,32 @@ export function AttributesPanel() {
                       const attr = c.attributes[meta.key];
                       const oldVal = attr.value;
                       attr.value = n;
-                      // Glückspool folgt GLK, solange er nicht manuell abweichend gesetzt wurde
-                      const lp = c.vitals.luckPool;
-                      if (meta.key === 'GLK' && lp.max === oldVal) {
-                        lp.max = n;
-                        lp.cur = Math.min(n, Math.max(0, lp.cur + (n - oldVal)));
+                      // Basis-Vitalwerte folgen dem Attribut, solange sie nicht manuell abweichend gesetzt wurden
+                      const v = c.vitals;
+                      const follow = (t: { cur: number; max: number }, factor: number) => {
+                        if (t.max !== oldVal * factor) return;
+                        t.max = n * factor;
+                        t.cur = Math.min(n * factor, Math.max(0, t.cur + (n - oldVal) * factor));
+                      };
+                      switch (meta.key) {
+                        case 'KON':
+                          follow(v.lp, 2);
+                          if (v.pw === oldVal) v.pw = n;
+                          break;
+                        case 'GES':
+                          if (v.vw === oldVal) v.vw = n;
+                          follow(v.reactions, 1);
+                          break;
+                        case 'WAH':
+                          if (v.ini === oldVal) v.ini = n;
+                          break;
+                        case 'WIL':
+                          if (v.gw === oldVal) v.gw = n;
+                          follow(c.social.conviction, 2);
+                          break;
+                        case 'GLK':
+                          follow(v.luckPool, 1);
+                          break;
                       }
                       // Anstrengung kann nie höher sein als der Basiswert
                       attr.spentEffort = Math.min(attr.spentEffort, n);

@@ -1,5 +1,6 @@
-import { Activity, AlertTriangle, Bandage, BedDouble, Brain, Flag, HeartPulse, MessagesSquare, RefreshCcw, Shield, Sparkles } from 'lucide-react';
+import { Activity, AlertTriangle, Bandage, BedDouble, Brain, Calculator, Flag, HeartPulse, MessagesSquare, RefreshCcw, Shield, Sparkles } from 'lucide-react';
 import { useSheet } from '../context';
+import { applyAttributeDefaults } from '../logic/character';
 import { STATUSES, WAP_GRADES, WOUNDS } from '../data/rules';
 import { activeStatusCount, chestWoundLpMalus, effectiveBel, effectiveMaxLp, halvedMovement, startedWapGrades } from '../logic/dice';
 import type { Tracker } from '../types';
@@ -134,6 +135,9 @@ export function CombatVitalsPanel() {
               }
             >
               <Activity className="size-3.5" /> Sitzung
+            </Btn>
+            <Btn small title="Basis-Vitalwerte (LP, VW, REA, INI, PW, GW, Überzeugung, Glückspool) aus Attributen neu berechnen" onClick={() => update(applyAttributeDefaults)}>
+              <Calculator className="size-3.5" /> Basis
             </Btn>
           </div>
         }
