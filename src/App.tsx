@@ -1,5 +1,5 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BookOpen, Bot, FileUp, Gauge, ListChecks, LogIn, Package, Shield, Sparkles, X } from 'lucide-react';
+import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AlertTriangle, BookOpen, Bot, FileUp, Gauge, ListChecks, LogIn, Package, Shield, Sparkles, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { Character, ProbeRef } from './types';
 import { SheetContext, type SheetContextValue } from './context';
@@ -163,6 +163,34 @@ function TwoColumns({ left, right, split = 7 }: { left: ReactNode; right: ReactN
   );
 }
 
+/**
+ * Fängt Lade-/Render-Fehler des nachgeladenen Regelwerks ab (z. B. veralteter Chunk-Hash nach
+ * einem Deploy oder fehlende Verbindung), damit nicht die gesamte App zu einem leeren Bildschirm crasht.
+ */
+class RulebookErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (!this.state.hasError) return this.props.children;
+    return (
+      <div className="panel mx-auto mt-6 max-w-lg p-6 text-center">
+        <AlertTriangle className="mx-auto mb-3 size-8 text-amber-400" />
+        <h2 className="font-mono text-sm font-black tracking-[0.2em] text-amber-400">Regelwerk konnte nicht geladen werden</h2>
+        <p className="mt-2 text-sm text-slate-400">Möglicherweise wurde die App aktualisiert oder es besteht keine Verbindung.</p>
+        <div className="mt-4 flex justify-center">
+          <Btn tone="amber" onClick={() => window.location.reload()}>
+            App neu laden
+          </Btn>
+        </div>
+      </div>
+    );
+  }
+}
+
 function MenuContent({ menu }: { menu: MainMenu }) {
   switch (menu) {
     case 'charakter':
@@ -223,9 +251,11 @@ function MenuContent({ menu }: { menu: MainMenu }) {
       );
     case 'regelwerk':
       return (
-        <Suspense fallback={<p className="p-6 text-center font-mono text-xs text-slate-500">Regelwerk wird geladen…</p>}>
-          <RulebookView />
-        </Suspense>
+        <RulebookErrorBoundary>
+          <Suspense fallback={<p className="p-6 text-center font-mono text-xs text-slate-500">Regelwerk wird geladen…</p>}>
+            <RulebookView />
+          </Suspense>
+        </RulebookErrorBoundary>
       );
   }
 }
